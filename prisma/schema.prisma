@@ -50,6 +50,8 @@ model User {
   radarExclusions ActorRadarExclusion[]
   radarPins     ActorRadarPin[]
   chartViews    CharacterMapView[]
+  discoverySnapshot DiscoverySnapshot?
+  discoveryDismissals DiscoveryDismissal[]
   lastSeenSync  DateTime?
 }
 
@@ -115,6 +117,64 @@ model RecommendationFeedback {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, externalId, season])
+  @@index([userId])
+}
+
+// One MDL entry as the discovery engine reads it, keyed by MDL's numeric id
+// rather than the slug: MDL renames slugs when a working title changes, and an
+// upcoming drama often does that more than once before it airs.
+//
+// Two halves with their own clocks. The details half is what a candidate needs
+// to be scored (genres, tags, lead cast, crew, numbers); the recs half is the
+// "people who liked this also liked" list, read only for the user's favourite
+// shows. Neither is tied to TMDB: most candidates are not linked to anything.
+model MdlTitleCache {
+  mdlId           String    @id
+  slug            String
+  title           String?
+  poster          String?
+  country         String? // MDL's wording, e.g. "South Korea"
+  type            String? // "Drama" | "Movie" | "TV Show" | "Special"
+  year            Int?
+  episodes        Int?
+  rating          Float?
+  popularity      Int?
+  watchers        Int?
+  aired           String?
+  genres          Json? // string[]
+  tags            Json? // [{ id, name }]
+  mainCast        Json? // [{ slug, name }], slug bare ("2796-name")
+  directors       Json? // string[]
+  screenwriters   Json? // string[]
+  detailsCachedAt DateTime?
+  recsJson        Json? // [{ slug, title }]
+  recsCachedAt    DateTime?
+}
+
+// The last discovery run for one user: what /discover and the home row paint
+// from, so neither ever waits on MDL. startedAt past computedAt means a run is
+// in progress.
+model DiscoverySnapshot {
+  userId     String    @id
+  dataJson   Json?
+  computedAt DateTime?
+  startedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// "Not interested" on a discovery pick. Separate from RecommendationFeedback,
+// which is keyed by TMDB id and season: a discovery is an MDL entry that is
+// usually linked to nothing.
+model DiscoveryDismissal {
+  id        String   @id @default(cuid())
+  userId    String
+  mdlId     String
+  slug      String
+  title     String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mdlId])
   @@index([userId])
 }
 

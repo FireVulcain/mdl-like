@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { ContinueWatchingData } from "@/components/continue-watching-data";
 import { ActorRadarData } from "@/components/actor-radar-data";
+import { DiscoverHomeData } from "@/components/discover-home-data";
 import { DramaUniverseSection } from "@/components/drama-universe-section";
 import { TrendingData } from "@/components/trending-data";
 import { getHomeSections } from "@/actions/preferences";
@@ -14,6 +15,13 @@ function renderSection(id: string) {
         return (
             <Suspense key={id} fallback={<KDramaSkeleton />}>
                 <ActorRadarData />
+            </Suspense>
+        );
+    }
+    if (id === "discover") {
+        return (
+            <Suspense key={id} fallback={<KDramaSkeleton />}>
+                <DiscoverHomeData />
             </Suspense>
         );
     }

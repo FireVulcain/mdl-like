@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { RecommendationPick, RecommendationsPayload } from "@/actions/recommendations";
+import { shortReason } from "@/lib/recommendation-reasons";
 
 interface WhatsNextDialogProps {
     open: boolean;
@@ -15,17 +16,6 @@ interface WhatsNextDialogProps {
     loading: boolean;
     onSortByMatch: () => void;
     onDismiss: (pick: RecommendationPick) => void;
-}
-
-// The engine's reasons, cut to what a single line needs: "Romance & Drama
-// match your top genres" reads as "Romance & Drama" once it sits in a run
-// under the title. The full sentences stay in the line's tooltip.
-function shortReason(reason: string): string {
-    return reason
-        .replace(/ match(?:es)? your top genres$/, "")
-        .replace(/^Themes you love: /, "")
-        .replace(/^Stars (.+) from shows you watched$/, "With $1")
-        .replace(/^From (.+), whose work you've watched$/, "From $1");
 }
 
 export function WhatsNextDialog({ open, onOpenChange, payload, loading, onSortByMatch, onDismiss }: WhatsNextDialogProps) {
@@ -132,7 +122,15 @@ export function WhatsNextDialog({ open, onOpenChange, payload, loading, onSortBy
                     </p>
                 )}
 
-                <DialogFooter className="gap-2 sm:gap-2">
+                <DialogFooter className="gap-2 sm:gap-2 sm:items-center">
+                    {/* Beyond the watchlist: the same match, over MDL entries not added yet */}
+                    <Link
+                        href="/discover"
+                        onClick={() => onOpenChange(false)}
+                        className="text-[13px] text-fg-muted hover:text-fg transition-colors sm:mr-auto"
+                    >
+                        Discover beyond your watchlist
+                    </Link>
                     <Button
                         variant="ghost"
                         onClick={() => onOpenChange(false)}

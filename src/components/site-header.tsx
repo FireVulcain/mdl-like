@@ -113,6 +113,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
     const navItems = [
         { name: "Home", href: "/" },
         { name: "Dramas", href: "/dramas?category=popular&country=KR&sort=vote_average.desc", activePath: "/dramas" },
+        { name: "Discover", href: "/discover" },
         { name: "Watchlist", href: "/watchlist" },
         { name: "Calendar", href: "/calendar" },
     ];

@@ -66,6 +66,7 @@ export type HomeSectionConfig = { id: string; enabled: boolean };
 // Order matters — this is the default page layout. Universes beyond KR/CN are
 // available but off by default.
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
+    { id: "discover", enabled: true },
     { id: "actor-radar", enabled: true },
     { id: "drama-KR", enabled: true },
     { id: "drama-CN", enabled: true },
@@ -79,18 +80,28 @@ export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
 ];
 
 export function homeSectionLabel(id: string): string {
+    if (id === "discover") return "Picked for You";
     if (id === "actor-radar") return "From Actors You Watch";
     if (id === "trending") return "Trending Worldwide";
     if (id.startsWith("drama-")) return UNIVERSES[id.slice(6)]?.title ?? id;
     return id;
 }
 
-// Stored lists survive app updates: unknown ids are dropped, newly added
-// sections are appended with their default state.
+// Stored lists survive app updates: unknown ids are dropped, and a section
+// added since the list was saved takes its default place — right after the
+// section it follows in the default order, or at the top when it comes first.
+// Appending them put a new section at the very bottom of every saved layout,
+// where nobody would find it.
 export function normalizeHomeSections(stored: HomeSectionConfig[]): HomeSectionConfig[] {
     const known = new Set(DEFAULT_HOME_SECTIONS.map((s) => s.id));
-    const kept = stored.filter((s) => known.has(s.id) && typeof s.enabled === "boolean");
-    const seen = new Set(kept.map((s) => s.id));
-    const appended = DEFAULT_HOME_SECTIONS.filter((s) => !seen.has(s.id));
-    return [...kept, ...appended];
+    const out = stored.filter((s) => known.has(s.id) && typeof s.enabled === "boolean");
+    const seen = new Set(out.map((s) => s.id));
+    DEFAULT_HOME_SECTIONS.forEach((section, idx) => {
+        if (seen.has(section.id)) return;
+        const prevSaved = DEFAULT_HOME_SECTIONS.slice(0, idx).findLast((s) => seen.has(s.id));
+        const at = prevSaved ? out.findIndex((s) => s.id === prevSaved.id) + 1 : 0;
+        out.splice(at, 0, section);
+        seen.add(section.id);
+    });
+    return out;
 }
