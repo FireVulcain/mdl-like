@@ -113,7 +113,10 @@ const RUN_TIMEOUT_MS = 20 * 60 * 1000;
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const bare = (slug: string) => slug.replace(/^\/?people\//, "");
-const mdlIdOf = (slug: string) => slug.replace(/^\/+/, "").split("-")[0];
+// MDL's lists answer "/793070-title"; a slug here never carries the slash,
+// or the card links to /media/mdl-/793070-title.
+const cleanSlug = (slug: string) => slug.replace(/^\/+/, "");
+const mdlIdOf = (slug: string) => cleanSlug(slug).split("-")[0];
 // MDL's details title carries the year ("Big Mouth (2022)"); the card shows it apart.
 const stripYear = (title: string | null | undefined) => (title ?? "").replace(/\s*\(\d{4}\)\s*$/, "");
 
@@ -195,7 +198,7 @@ async function loadDetails(entries: { mdlId: string; slug: string }[], budget: S
     for (const { mdlId, slug } of entries) {
         const kept = byId.get(mdlId);
         if (!detailsStale(kept, now) || budget.exhausted) continue;
-        const details = await budget.run(() => kuryanaGetDetails(kept?.slug ?? slug));
+        const details = await budget.run(() => kuryanaGetDetails(cleanSlug(kept?.slug ?? slug)));
         if (!details?.data) {
             // Recorded as tried, so a page MDL cannot serve is not asked for on
             // every run. A row that already holds details keeps them.
@@ -370,7 +373,7 @@ export async function computeDiscovery(userId: string, now = new Date()): Promis
         if (!/^\d+$/.test(mdlId) || knownIds.has(mdlId) || dismissedIds.has(mdlId)) return;
         let entry = pool.get(mdlId);
         if (!entry) {
-            entry = { mdlId, slug, sources: new Set(), seeds: [], listWeight: 0, listCountry: null };
+            entry = { mdlId, slug: cleanSlug(slug), sources: new Set(), seeds: [], listWeight: 0, listCountry: null };
             pool.set(mdlId, entry);
         }
         entry.sources.add(source);
@@ -518,7 +521,7 @@ export async function computeDiscovery(userId: string, now = new Date()): Promis
             const link = linkOf.get(item.id) ?? null;
             return {
                 mdlId: item.id,
-                slug: row.slug,
+                slug: cleanSlug(row.slug),
                 title: stripYear(row.title),
                 poster: row.poster,
                 year: row.year,

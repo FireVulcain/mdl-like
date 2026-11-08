@@ -7,7 +7,7 @@ import type { DiscoveryItem } from "@/lib/discovery";
 export function discoveryHref(item: DiscoveryItem): string {
     return item.tmdbId
         ? `/media/tmdb-${item.tmdbId}${item.season && item.season > 1 ? `?season=${item.season}` : ""}`
-        : `/media/mdl-${item.slug}`;
+        : `/media/mdl-${item.slug.replace(/^\/+/, "")}`; // snapshots written before the slug was cleaned
 }
 
 function formatStart(iso: string): string {
