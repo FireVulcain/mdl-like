@@ -102,7 +102,13 @@ export function MediaNav({ sections, groups }: { sections?: NavSection[]; groups
         // scroll frame. The negative margin lets the strip cover the content's
         // full width while the items keep their left edge.
         <nav ref={navRef} className={`sticky z-20 -mx-2 px-2 pt-3 transition-colors ${stuck ? "bg-app" : "bg-transparent"}`} style={{ top: STICKY_TOP }} aria-label="Sections">
-            <div className="flex items-center gap-5 overflow-x-auto scrollbar-hide border-b border-line">
+            {/* overflow-x-auto turns the other axis to auto as well, and the
+                marker poking a pixel past the strip made it scroll vertically
+                by that pixel — enough for iOS to hand a vertical swipe that
+                starts on the strip to the strip instead of the page. So the
+                y axis is closed, and the rule is drawn inside the box (inset
+                shadow, not a border) so the marker can lie on it unclipped. */}
+            <div className="flex items-center gap-5 overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-hide shadow-[inset_0_-1px_0_var(--line)]">
                 {resolved
                     .map((group) => group.filter(({ id }) => !absent.has(id)))
                     .filter((group) => group.length > 0)
@@ -124,7 +130,7 @@ export function MediaNav({ sections, groups }: { sections?: NavSection[]; groups
                                         {/* The marker sits on the rule, the way a tab's does. */}
                                         <span
                                             aria-hidden
-                                            className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-sky-400 transition-opacity ${
+                                            className={`absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-sky-400 transition-opacity ${
                                                 isActive ? "opacity-100" : "opacity-0"
                                             }`}
                                         />
