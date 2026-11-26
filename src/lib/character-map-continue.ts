@@ -271,7 +271,7 @@ export async function continueChart(
         const sourced = checkSources(merged.map.links, recaps);
         merged.map.links = sourced.links;
         merged.warnings.push(...sourced.warnings);
-        merged.warnings.push(...linkWarnings(sourced.links.slice(sourced.links.length - merged.summary.added), merged.map.people));
+        merged.warnings.push(...linkWarnings(sourced.links.slice(sourced.links.length - merged.summary.added), merged.map.people, merged.map.main));
         // The whole story, the review of what is new, the budgets — over the chart as it now stands
         const newFrom = merged.map.links.length - merged.summary.added;
         const settled = await settleChart(merged.map, { model, review: true, focus: { from: newFrom }, onProgress });

@@ -52,13 +52,61 @@ function namings(sentence: string): string[] {
     return out;
 }
 
-/** Whether a sentence names the person — by name, by a recap's misspelling of it, or by title and surname. */
-export function names(p: MapPerson, sentence: string): boolean {
+/**
+ * Who a recap may name by the surname alone, folded: CPOPHome writes "Chen
+ * asks Zheng Yu…", "Cai says…", "Bi explains…" — 23 of 23 warnings on
+ * Sunshine through the Rain were that. The surname is the first word (MDL
+ * writes Chinese and Korean names surname first), and it names the one
+ * person on the chart who carries it, or, where several do, the one lead
+ * among them: the recaps' bare "Chen" is the lead, not his father.
+ */
+export function bareSurnames(people: MapPerson[], leads: string[] = []): Map<string, string> {
+    const holders = new Map<string, MapPerson[]>();
+    for (const p of people) {
+        const words = bare(p.name.split(" / ")[0]).split(/\s+/);
+        if (words.length < 2) continue;
+        const s = foldName(words[0]);
+        if (s) holders.set(s, [...(holders.get(s) ?? []), p]);
+    }
+    const out = new Map<string, string>();
+    for (const [s, ps] of holders) {
+        const lead = ps.filter((p) => leads.includes(p.id));
+        const owner = ps.length === 1 ? ps[0] : lead.length === 1 ? lead[0] : null;
+        if (owner) out.set(owner.id, s);
+    }
+    return out;
+}
+
+/** The words of a sentence as `namings` reads them, each folded */
+const foldedWords = (sentence: string) =>
+    sentence
+        .replace(/[()[\]{}"“”]/g, " ")
+        .split(/\s+/)
+        .map((w) => w.replace(/['’]s$/i, "").replace(/[^\p{L}\p{N}-]/gu, ""))
+        .filter(Boolean)
+        .map(foldName);
+
+/**
+ * Whether a sentence names the person — by name, by a recap's misspelling of
+ * it, by title and surname, or by the surname alone when `surname` says the
+ * chart allows it. A bare surname that opens someone else's full name
+ * ("Chen Huimei") is that person's, not this one's: `others` are the other
+ * people's folded names.
+ */
+export function names(p: MapPerson, sentence: string, surname?: string, others: string[] = []): boolean {
     const runs = namings(sentence);
     const { keys, surnames } = namesOf(p);
     // a long name spelt a letter off ("Gyeon-un") still starts the same
     if (keys.some((k) => runs.some((r) => r === k || (k.length >= 6 && r.length >= 5 && r.startsWith(k.slice(0, 5)))))) return true;
     for (const m of sentence.matchAll(TITLED)) if (surnames.includes(foldName(m[1]))) return true;
+    if (surname) {
+        const words = foldedWords(sentence);
+        for (let i = 0; i < words.length; i++) {
+            if (words[i] !== surname) continue;
+            const next = [words.slice(i, i + 2).join(""), words.slice(i, i + 3).join("")];
+            if (!next.some((n) => others.includes(n))) return true;
+        }
+    }
     return false;
 }
 
@@ -112,14 +160,17 @@ const fromRecap = (l: MapLink) => !!l.evidence && /ep\.?\s*\d/i.test(l.source ??
  * gives an interview" says nothing of who. Either the sentence is the
  * wrong one, or the link is.
  */
-export function unnamedEnds(links: MapLink[], people: MapPerson[]): string[] {
+export function unnamedEnds(links: MapLink[], people: MapPerson[], leads: string[] = []): string[] {
     const byId = new Map(people.map((p) => [p.id, p]));
+    const surnames = bareSurnames(people, leads);
+    const fullNames = new Map(people.map((p) => [p.id, foldName(bare(p.name.split(" / ")[0]))]));
+    const others = (id: string) => [...fullNames].filter(([k]) => k !== id).map(([, v]) => v);
     const out: string[] = [];
     for (const l of links) {
         if (!fromRecap(l)) continue;
         const missing = [l.from, l.to].filter((id) => {
             const p = byId.get(id);
-            return p && !names(p, l.evidence!);
+            return p && !names(p, l.evidence!, surnames.get(id), others(id));
         });
         if (missing.length === 0 || (isEvent(l) && missing.length < 2)) continue;
         const who = missing.map((id) => byId.get(id)!.name).join(" nor ");
@@ -139,6 +190,6 @@ export function pastActTies(links: MapLink[]): string[] {
 }
 
 /** Every warning-only check, over the links given. */
-export function linkWarnings(links: MapLink[], people: MapPerson[]): string[] {
-    return [...unnamedEnds(links, people), ...pastActTies(links)];
+export function linkWarnings(links: MapLink[], people: MapPerson[], leads: string[] = []): string[] {
+    return [...unnamedEnds(links, people, leads), ...pastActTies(links)];
 }

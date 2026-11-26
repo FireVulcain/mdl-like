@@ -269,7 +269,7 @@ export function validateChart(draft: Draft, inputs: ChartInputs): Validation {
     warnings.push(...sourced.warnings);
     // What code can see and the model missed: a sentence that does not name
     // the pair, a past act written as a tie
-    warnings.push(...linkWarnings(sourced.links, people));
+    warnings.push(...linkWarnings(sourced.links, people, draft.main));
 
     const map: CharacterMapData = {
         version: 2,

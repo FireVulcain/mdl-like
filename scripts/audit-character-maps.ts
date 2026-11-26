@@ -27,7 +27,7 @@ async function main() {
         const found = {
             // "turned round" here means it would be: nothing is written
             turned: turnBrackets(links, map.people),
-            unnamed: unnamedEnds(map.links, map.people),
+            unnamed: unnamedEnds(map.links, map.people, map.compact?.center ?? map.main),
             pastAct: pastActTies(map.links),
         };
         const count = Object.values(found).reduce((t, l) => t + l.length, 0);
