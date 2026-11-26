@@ -340,6 +340,8 @@ export const defaultCenter = (main: string[]) => (main.length <= MAX_CENTER ? ma
 /* ------------------------------------------------------------------ layout */
 
 export const PORTRAIT_R = 28;
+/** A lead's portrait: a size up, so the two faces the story turns on anchor the chart before the reader finds the blue rings */
+export const LEAD_R = PORTRAIT_R + 6;
 
 export type LaidOutPerson = MapPerson & { x: number; y: number; lead: boolean; captions: Caption[] };
 /** A tie written under the face that carries it: what it is, and to whom. */
@@ -381,46 +383,42 @@ export type LayoutOptions = {
     hideLink?: (l: MapLink) => boolean;
     /** people to leave out entirely, by id (those not yet met, as of an episode) */
     hidePerson?: (id: string) => boolean;
+    /** "file" places the households where the file's grid puts them, without the search (`planOf`); for measuring */
+    plan?: "best" | "file";
 };
 
+/** The name the leads' row goes by among the households */
+const CENTER = "__center";
 /**
- * The chart: the leads in the middle, households in blocks to their left and
- * right, above and below, straight links between them. No simulation — a
- * chart that is read, not explored, and that draws the same way every time.
- * The canvas takes the size the households need; a wide one scrolls.
- *
- * A link between a lead and someone else is not written on the line; it
- * becomes a caption under that someone ("mother · Ae Sun"). Only lead↔lead
- * and outer↔outer links keep a label on the line. That is what keeps the
- * middle of the chart — where a dozen links converge — free of text.
+ * The room between two households, and round the chart. Once the
+ * households lost their boxes, this gap and the title's rule say where one
+ * ends and the next begins: at 28 the chart read as one crowd. It is two
+ * and a half times the room between two faces of one household (INNER) —
+ * the gap between groups has to be plainly wider than the gap inside one,
+ * or a face looks like it has wandered off.
  */
-export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layout {
-    const keep = new Set(opts.everyone ? map.people.map((p) => p.id) : map.compact.people);
-    const center = new Set(map.compact.center ?? defaultCenter(map.main));
+const GAP = 56, PAD = 24;
+type Region = "left" | "right" | "top" | "bottom";
+const REGIONS: Region[] = ["left", "right", "top", "bottom"];
+type Regions = Record<Region, string[]>;
+/**
+ * Where the households go: the leads left to right, and each region's
+ * blocks in order. Worked out once per chart (`planOf`), so a block keeps
+ * its place at every stop of the slider.
+ */
+export type Plan = { leads: string[]; regions: Regions };
+type Shape = { name: string; members: LaidOutPerson[]; perRow: number; rows: number; colW: number[]; inner: number; dy: number; w: number; h: number; x: number; y: number };
+type IndexedLink = { l: MapLink; index: number };
 
-    const people: LaidOutPerson[] = map.people
-        .filter((p) => keep.has(p.id) && ((opts.ghosts ?? true) || p.inCast) && !(opts.hidePerson?.(p.id) ?? false))
-        .map((p) => ({ ...p, x: 0, y: 0, lead: center.has(p.id), captions: [] }));
+/**
+ * Where each link's words go. Only a link between the two leads keeps a
+ * label on its line; every other link is written under a face — under the
+ * outer end for a link to a lead, under the `from` end otherwise. Text on
+ * a short line lands on whatever face is nearest, and that was the case
+ * for every collision left.
+ */
+function writeCaptions(people: LaidOutPerson[], links: IndexedLink[], center: Set<string>) {
     const byId = new Map(people.map((p) => [p.id, p]));
-
-    // Moments are never lines: the chart draws what lasts, and a rescue in
-    // episode 3 is read in the panel of the pair, not hung between two faces.
-    const links = map.links
-        .map((l, index) => ({ l, index }))
-        .filter(({ l }) => !isEvent(l))
-        .filter(({ l }) => byId.has(l.from) && byId.has(l.to) && !(opts.hideLink?.(l) ?? false))
-        .filter(({ l }) => !opts.types || opts.types.has(l.type))
-        // A link that is both a reveal and inferred is a reveal first: the
-        // spoiler gate decides it alone, or a reader who opened the reveals
-        // would still be missing one, and one who opened the inferred links
-        // could not see it at all when the reveals had nothing else to count.
-        .filter(({ l }) => (opts.inferred ?? false) || !l.inferred || l.reveal);
-
-    // Where each link's words go. Only a link between the two leads keeps a
-    // label on its line; every other link is written under a face — under the
-    // outer end for a link to a lead, under the `from` end otherwise. Text on
-    // a short line lands on whatever face is nearest, and that was the case
-    // for every collision left.
     const spoke = (l: MapLink) => center.has(l.from) !== center.has(l.to);
     const onLine = (l: MapLink) => center.has(l.from) && center.has(l.to);
     const firstName = (p: MapPerson) => {
@@ -439,17 +437,309 @@ export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layou
     // attacker", not after it because the file lists it later. Links from
     // one episode keep the file's order.
     for (const p of people) p.captions.sort((a, b) => a.since - b.since);
+}
 
-    // Households, each sized to what it holds: as many faces across as its
-    // count suggests, a pitch wide enough for its widest caption, a line
-    // taller for every caption past two. A block is never smaller than its
-    // text, which is what let text from one block run into the next.
+const textWidth = (p: LaidOutPerson) => Math.max(p.name.length * 6.8, actorLine(p).length * 5.7, ...p.captions.map(captionWidth));
+
+/**
+ * A household sized to what it holds: as many faces across as its count
+ * suggests, each column as wide as its own widest text and INNER apart, a
+ * line taller for every caption past two. A block is never smaller than its
+ * text, which is what let text from one block run into the next. One or two
+ * faces stand in a column at the side, in a row above or below the leads.
+ *
+ * Columns used to share one pitch, the widest caption's: one long "senior
+ * who looks out for her" spaced every face of the lab 240 apart. With a box
+ * round each household that only cost room; without one, faces of one
+ * household stood as far apart as faces of two, and the groups dissolved.
+ */
+const INNER = 22;
+/** The narrowest column: a face and a short name */
+const MIN_COL = 112;
+function shapeOf(name: string, members: LaidOutPerson[], side: boolean): Shape {
+    // The search places the same households a few thousand times: their sizes are read once
+    const cached = shapes.get(members)?.[side ? "side" : "band"];
+    if (cached) return cached;
+    const shape = measureShape(name, members, side);
+    shapes.set(members, { ...shapes.get(members), [side ? "side" : "band"]: shape });
+    return shape;
+}
+const shapes = new WeakMap<LaidOutPerson[], { side?: Shape; band?: Shape }>();
+function measureShape(name: string, members: LaidOutPerson[], side: boolean): Shape {
+    const n = members.length;
+    const perRow = name === CENTER ? n : n <= 2 ? (side ? 1 : n) : n === 4 ? 2 : n >= 10 ? 5 : n >= 7 ? 4 : 3;
+    const rows = Math.ceil(n / perRow);
+    // The leads keep one wide pitch: the words between them sit on their line
+    const colW = Array.from({ length: perRow }, (_, c) => (name === CENTER ? 210 : Math.max(MIN_COL, ...members.filter((_, i) => i % perRow === c).map(textWidth))));
+    const inner = name === CENTER ? 0 : INNER;
+    // Room for two captions under every face, and one more row for each caption past that.
+    const dy = 129 + CAPTION_STEP * Math.max(0, Math.max(...members.map((m) => m.captions.length)) - 2);
+    // The leads' row is as much taller as their portraits are
+    const lift = name === CENTER ? 2 * (LEAD_R - PORTRAIT_R) : 0;
+    return { name, members, perRow, rows, colW, inner, dy, w: rowWidth(colW, inner, perRow) + 12, h: rows * dy + 44 + lift, x: 0, y: 0 };
+}
+/** The width of a row of the first `k` columns */
+const rowWidth = (colW: number[], inner: number, k: number) => colW.slice(0, k).reduce((t, w) => t + w, 0) + Math.max(0, k - 1) * inner;
+
+const colHeight = (col: Shape[]) => col.reduce((t, sh) => t + sh.h, 0) + Math.max(0, col.length - 1) * GAP;
+
+/**
+ * Four regions around the leads instead of a grid of cells: the left and
+ * right columns stack their households, the top and bottom bands lay
+ * theirs side by side, and the chart takes whatever size that comes to.
+ * Three columns, each centred on the canvas's vertical middle: the side
+ * columns stack their households; the middle column stacks the top band,
+ * the leads and the bottom band, tight against each other — so a tall side
+ * column never pushes the bottom band away from the leads. Sets every
+ * shape's place, and every member's.
+ */
+function arrange(centerShape: Shape | undefined, region: Record<Region, Shape[]>, minWidth: number): { width: number; height: number } {
+    const bandWidth = (band: Shape[]) => band.reduce((t, sh) => t + sh.w, 0) + Math.max(0, band.length - 1) * GAP;
+    const colWidth = (col: Shape[]) => Math.max(0, ...col.map((sh) => sh.w));
+    const bandHeight = (band: Shape[]) => Math.max(0, ...band.map((sh) => sh.h));
+
+    const leftW = colWidth(region.left), rightW = colWidth(region.right);
+    const centerW = centerShape?.w ?? 0, centerH = centerShape?.h ?? 0;
+    const topW = bandWidth(region.top), bottomW = bandWidth(region.bottom);
+    const topH = bandHeight(region.top), bottomH = bandHeight(region.bottom);
+    const midColW = Math.max(centerW, topW, bottomW);
+    const midColH = topH + (topH ? GAP : 0) + centerH + (bottomH ? GAP : 0) + bottomH;
+    const leftH = colHeight(region.left), rightH = colHeight(region.right);
+    const contentW = leftW + (leftW ? GAP : 0) + midColW + (rightW ? GAP : 0) + rightW;
+    const width = Math.max(minWidth, contentW + 2 * PAD);
+    const height = Math.round(Math.max(leftH, rightH, midColH, 320) + 2 * PAD);
+    const contentLeft = (width - contentW) / 2;
+
+    const placeColumn = (col: Shape[], x0: number, w: number) => {
+        let y = (height - colHeight(col)) / 2;
+        for (const sh of col) { sh.x = x0 + (w - sh.w) / 2; sh.y = y; y += sh.h + GAP; }
+    };
+    placeColumn(region.left, contentLeft, leftW);
+    placeColumn(region.right, contentLeft + contentW - rightW, rightW);
+
+    const midX = contentLeft + leftW + (leftW ? GAP : 0);
+    let y = (height - midColH) / 2;
+    let x = midX + (midColW - topW) / 2;
+    for (const sh of region.top) { sh.x = x; sh.y = y + (topH - sh.h) / 2; x += sh.w + GAP; }
+    y += topH + (topH ? GAP : 0);
+    if (centerShape) { centerShape.x = midX + (midColW - centerW) / 2; centerShape.y = y; }
+    y += centerH + (bottomH ? GAP : 0);
+    x = midX + (midColW - bottomW) / 2;
+    for (const sh of region.bottom) { sh.x = x; sh.y = y + (bottomH - sh.h) / 2; x += sh.w + GAP; }
+
+    for (const sh of [...REGIONS.flatMap((r) => region[r]), ...(centerShape ? [centerShape] : [])]) {
+        const { members, perRow, rows, colW, inner, dy } = sh;
+        // The leads' bigger portraits take half their extra height above, half below
+        const lift = sh.name === CENTER ? LEAD_R - PORTRAIT_R : 0;
+        const cy = sh.y + 16 + lift + (rows * dy) / 2;
+        const full = rowWidth(colW, inner, perRow);
+        members.forEach((p, i) => {
+            const row = Math.floor(i / perRow), col = i % perRow;
+            // A short last row keeps the columns' widths and sits centred under the full ones
+            const inRow = Math.min(perRow, members.length - row * perRow);
+            const left = sh.x + 6 + (full - rowWidth(colW, inner, inRow)) / 2;
+            p.x = left + rowWidth(colW, inner, col) + (col ? inner : 0) + colW[col] / 2;
+            p.y = cy + (row - (rows - 1) / 2) * dy;
+        });
+    }
+    return { width, height };
+}
+
+/** The households of a list of people, by group, the leads under CENTER — in the people's order */
+function householdsOf(people: LaidOutPerson[]): Map<string, LaidOutPerson[]> {
     const groups = new Map<string, LaidOutPerson[]>();
     for (const p of people) {
-        const g = p.lead ? "__center" : p.group;
+        const g = p.lead ? CENTER : p.group;
         if (!groups.has(g)) groups.set(g, []);
         groups.get(g)!.push(p);
     }
+    return groups;
+}
+
+/** Places the leads, every household and every face by the plan; a household the plan does not know goes to the shorter column. */
+function placeHouseholds(people: LaidOutPerson[], plan: Plan, minWidth: number, groups = householdsOf(people)): { width: number; height: number; blocks: Block[] } {
+    const leads = groups.get(CENTER);
+    if (leads) leads.sort((a, b) => plan.leads.indexOf(a.id) - plan.leads.indexOf(b.id));
+    const region: Record<Region, Shape[]> = { left: [], right: [], top: [], bottom: [] };
+    const placed = new Set<string>();
+    for (const r of REGIONS)
+        for (const g of plan.regions[r])
+            if (groups.has(g)) {
+                region[r].push(shapeOf(g, groups.get(g)!, r === "left" || r === "right"));
+                placed.add(g);
+            }
+    for (const [g, members] of groups) {
+        if (g === CENTER || placed.has(g)) continue;
+        (colHeight(region.left) <= colHeight(region.right) ? region.left : region.right).push(shapeOf(g, members, true));
+    }
+    const { width, height } = arrange(leads ? shapeOf(CENTER, leads, false) : undefined, region, minWidth);
+    const blocks = REGIONS.flatMap((r) => region[r]).map((sh) => ({ name: sh.name, x: sh.x, y: sh.y, w: sh.w, h: sh.h }));
+    return { width, height, blocks };
+}
+
+type Seg = { x1: number; y1: number; x2: number; y2: number; a: string; b: string; ga: string; gb: string };
+const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+/** Whether two segments cross in their interiors */
+function crosses(s: Seg, t: Seg): boolean {
+    // Most pairs are nowhere near each other: their boxes say so for four comparisons
+    if (Math.max(s.x1, s.x2) < Math.min(t.x1, t.x2) || Math.max(t.x1, t.x2) < Math.min(s.x1, s.x2)) return false;
+    if (Math.max(s.y1, s.y2) < Math.min(t.y1, t.y2) || Math.max(t.y1, t.y2) < Math.min(s.y1, s.y2)) return false;
+    const d1 = orient(s.x1, s.y1, s.x2, s.y2, t.x1, t.y1), d2 = orient(s.x1, s.y1, s.x2, s.y2, t.x2, t.y2);
+    const d3 = orient(t.x1, t.y1, t.x2, t.y2, s.x1, s.y1), d4 = orient(t.x1, t.y1, t.x2, t.y2, s.x2, s.y2);
+    return d1 * d2 < 0 && d3 * d4 < 0;
+}
+/** Whether a segment runs through a rectangle (Liang–Barsky clipping), the rectangle as its two corners */
+function throughRect(s: Seg, x0: number, y0: number, x1: number, y1: number): boolean {
+    const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+    let t0 = 0, t1 = 1;
+    const ps = [-dx, dx, -dy, dy], qs = [s.x1 - x0, x1 - s.x1, s.y1 - y0, y1 - s.y1];
+    for (let k = 0; k < 4; k++) {
+        const p = ps[k], q = qs[k];
+        if (p === 0) {
+            if (q < 0) return false;
+            continue;
+        }
+        const t = q / p;
+        if (p < 0) {
+            if (t > t1) return false;
+            if (t > t0) t0 = t;
+        } else {
+            if (t < t0) return false;
+            if (t < t1) t1 = t;
+        }
+    }
+    return t1 > t0;
+}
+
+/**
+ * What a placement costs the reader, as straight lines between the faces
+ * would draw it: their length, the times two cross, the times one runs
+ * through a household it has nothing to do with, and the canvas's size (a
+ * bigger canvas is a smaller chart once it is fitted to the frame). One
+ * crossing weighs as much as 300 units of line, one block run through 400,
+ * a tenth more canvas a hundred.
+ */
+export type LayoutScore = { length: number; crossings: number; throughBlocks: number; width: number; height: number; cost: number };
+export function scoreLayout(layout: Pick<Layout, "people" | "blocks" | "width" | "height">, links: Pick<MapLink, "from" | "to">[]): LayoutScore {
+    const byId = new Map(layout.people.map((p) => [p.id, p]));
+    const groupOf = (p: LaidOutPerson) => (p.lead ? CENTER : p.group);
+    const segs: Seg[] = [];
+    for (const l of links) {
+        const a = byId.get(l.from), b = byId.get(l.to);
+        if (a && b) segs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, a: a.id, b: b.id, ga: groupOf(a), gb: groupOf(b) });
+    }
+    // A block a line only grazes is not one it runs through: ten units in from each edge
+    const rects = layout.blocks.map((r) => ({ name: r.name, x0: r.x + 10, y0: r.y + 10, x1: r.x + r.w - 10, y1: r.y + r.h - 10 }));
+    let length = 0, crossings = 0, throughBlocks = 0;
+    for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        length += Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+        for (let j = i + 1; j < segs.length; j++) {
+            const t = segs[j];
+            if (s.a === t.a || s.a === t.b || s.b === t.a || s.b === t.b) continue;
+            if (crosses(s, t)) crossings++;
+        }
+        for (const r of rects) if (r.name !== s.ga && r.name !== s.gb && throughRect(s, r.x0, r.y0, r.x1, r.y1)) throughBlocks++;
+    }
+    const cost = length / 100 + 3 * crossings + 4 * throughBlocks + 10 * Math.max(layout.width / 1600, layout.height / 1000);
+    return { length: Math.round(length), crossings, throughBlocks, width: layout.width, height: layout.height, cost };
+}
+
+/**
+ * The best regions near a start, by local search: move one block anywhere
+ * (another region, or another place in its own), or swap two, and take the
+ * change that lowers the cost most, until none does. Always in the same
+ * order, so a chart is drawn the same way every time. Taking the first
+ * change that helped instead was quicker and settled worse: Sunshine
+ * through the Rain kept ten lines through other households instead of
+ * three. It runs in the reader's browser, so it stops after EVALS
+ * placements whatever happens; no chart written so far reaches that, and
+ * the slowest (Hospital Playlist 2) takes under 40 ms on a desktop.
+ */
+const EVALS = 1500;
+function improveRegions(start: Regions, cost: (r: Regions) => number): { regions: Regions; cost: number } {
+    const clone = (r: Regions): Regions => ({ left: [...r.left], right: [...r.right], top: [...r.top], bottom: [...r.bottom] });
+    let best = clone(start), bestCost = cost(best), evals = 1;
+    // Every change of a placement, one at a time
+    function* changes(r: Regions): Generator<Regions> {
+        const names = REGIONS.flatMap((reg) => r[reg]);
+        for (const g of names) {
+            const from = REGIONS.find((reg) => r[reg].includes(g))!;
+            const at = r[from].indexOf(g);
+            for (const to of REGIONS) {
+                const rest = r[to].filter((h) => h !== g);
+                for (let i = 0; i <= rest.length; i++) {
+                    if (to === from && i === at) continue;
+                    const cand = clone(r);
+                    cand[from] = cand[from].filter((h) => h !== g);
+                    cand[to] = [...rest.slice(0, i), g, ...rest.slice(i)];
+                    yield cand;
+                }
+            }
+        }
+        for (let i = 0; i < names.length; i++)
+            for (let j = i + 1; j < names.length; j++) {
+                const cand = clone(r);
+                for (const reg of REGIONS) cand[reg] = cand[reg].map((h) => (h === names[i] ? names[j] : h === names[j] ? names[i] : h));
+                yield cand;
+            }
+    }
+    while (evals < EVALS) {
+        let next: { regions: Regions; cost: number } | null = null;
+        for (const cand of changes(best)) {
+            if (evals++ >= EVALS) break;
+            const c = cost(cand);
+            if (c < (next?.cost ?? bestCost) - 1e-6) next = { regions: cand, cost: c };
+        }
+        if (!next) break;
+        best = next.regions;
+        bestCost = next.cost;
+    }
+    return { regions: best, cost: bestCost };
+}
+
+const plans = new Map<string, Plan>();
+
+/**
+ * Where the households go, for the whole chart. The file's grid is where it
+ * starts — the cell each block was written into, then two corrections the
+ * page used to make at every stop (the leads' order, and a block tied
+ * mostly to the far lead changing sides) — and the local search then moves
+ * blocks while the score (`scoreLayout`) drops, keeping its answer only
+ * when it beats the start by 3%: a chart placed well stays as it was
+ * written. `mode: "file"` stops before the search, for measuring.
+ *
+ * It reads every tie but the reveals, and every person: the plan is the
+ * same at every stop of the slider, so a block never jumps from one stop to
+ * the next, and a hidden tie never moves a block — a household drawn
+ * beside the lead it is secretly kin to would give the secret away.
+ *
+ * Kept by what decides it — who is in which household, which ties join
+ * whom, the grid, the leads — not by the chart object: the relationship
+ * editor makes a new chart on every keystroke, and rewording a caption
+ * should not search the placement again.
+ */
+export function planOf(map: CharacterMapData, minWidth: number, mode: "best" | "file" = "best"): Plan {
+    const key = JSON.stringify([
+        minWidth,
+        mode,
+        map.compact.center ?? map.main,
+        map.compact.blocks,
+        map.people.map((p) => [p.id, p.group]),
+        map.links.filter((l) => !isEvent(l) && !l.reveal).map((l) => [l.from, l.to]),
+    ]);
+    const cached = plans.get(key);
+    if (cached) return cached;
+
+    const center = new Set(map.compact.center ?? defaultCenter(map.main));
+    const people: LaidOutPerson[] = map.people.map((p) => ({ ...p, x: 0, y: 0, lead: center.has(p.id), captions: [] }));
+    const byId = new Map(people.map((p) => [p.id, p]));
+    const links: IndexedLink[] = map.links
+        .map((l, index) => ({ l, index }))
+        .filter(({ l }) => !isEvent(l) && !l.reveal && byId.has(l.from) && byId.has(l.to));
+    writeCaptions(people, links, center);
+    const groups = householdsOf(people);
+
     // The leads, left to right, in the order that brings each side block
     // nearest the leads it is tied to. The block's side is the generator's
     // choice, but it never knew which lead would be drawn on the left: that
@@ -457,8 +747,8 @@ export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layou
     // right sent all its lines across the chart (38% of a side block's ties
     // went to the far lead). The file's order stands unless another is
     // strictly better.
-    const leads = groups.get("__center");
-    if (leads && leads.length >= 2 && leads.length <= 6) {
+    let order = groups.get(CENTER) ?? [];
+    if (order.length >= 2 && order.length <= 6) {
         const ties: { col: number; lead: string }[] = [];
         for (const { l } of links) {
             const a = byId.get(l.from)!, b = byId.get(l.to)!;
@@ -467,19 +757,19 @@ export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layou
             const col = map.compact.blocks[member.group]?.[0];
             if (col === 0 || col === 2) ties.push({ col, lead: lead.id });
         }
-        const cost = (order: LaidOutPerson[]) =>
+        const cost = (o: LaidOutPerson[]) =>
             ties.reduce((sum, t) => {
-                const i = order.findIndex((p) => p.id === t.lead);
-                return sum + (t.col === 0 ? i : order.length - 1 - i);
+                const i = o.findIndex((p) => p.id === t.lead);
+                return sum + (t.col === 0 ? i : o.length - 1 - i);
             }, 0);
         const orders = (list: LaidOutPerson[]): LaidOutPerson[][] =>
             list.length <= 1 ? [list] : list.flatMap((p, i) => orders([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [p, ...rest]));
-        let best = leads, bestCost = cost(leads);
-        for (const order of orders(leads)) {
-            const c = cost(order);
-            if (c < bestCost) [best, bestCost] = [order, c];
+        let best = order, bestCost = cost(order);
+        for (const o of orders(order)) {
+            const c = cost(o);
+            if (c < bestCost) [best, bestCost] = [o, c];
         }
-        groups.set("__center", best);
+        order = best;
     }
 
     // With three leads or more, a side block tied mostly to a lead between
@@ -495,7 +785,6 @@ export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layou
     // the near one — and only while the two sides stay within two blocks of
     // each other. The strongest cases go first.
     const slots: Record<string, [number, number]> = { ...map.compact.blocks };
-    const order = groups.get("__center") ?? [];
     if (order.length >= 2) {
         const pull = new Map<string, { near: number; far: number; mid: number }>();
         for (const { l } of links) {
@@ -532,92 +821,81 @@ export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layou
             slots[g] = [to, row];
         }
     }
-    const textWidth = (p: LaidOutPerson) => Math.max(p.name.length * 6.8, actorLine(p).length * 5.7, ...p.captions.map(captionWidth));
-    type Shape = { name: string; members: LaidOutPerson[]; perRow: number; rows: number; dx: number; dy: number; w: number; h: number; x: number; y: number };
-    const shapes = new Map<string, Shape>();
-    for (const [g, members] of groups) {
-        const n = members.length;
-        const slot = slots[g];
-        const side = g !== "__center" && slot !== undefined && slot[0] !== 1;
-        const perRow = g === "__center" ? n : n <= 2 ? (side ? 1 : n) : n === 4 ? 2 : n >= 10 ? 5 : n >= 7 ? 4 : 3;
-        const rows = Math.ceil(n / perRow);
-        const dx = g === "__center" ? 210 : Math.max(150, Math.max(...members.map(textWidth)) + 16);
-        // Room for two captions under every face, and one more row for each
-        // caption past that.
-        const dy = 129 + CAPTION_STEP * Math.max(0, Math.max(...members.map((m) => m.captions.length)) - 2);
-        shapes.set(g, { name: g, members, perRow, rows, dx, dy, w: perRow * dx + 12, h: rows * dy + 44, x: 0, y: 0 });
-    }
 
-    // Four regions around the leads instead of a grid of cells: the left and
-    // right columns stack their households, the top and bottom bands lay
-    // theirs side by side, and the chart takes whatever size that comes to.
-    // A household keeps the side its grid cell pointed at; one with no cell
+    // The grid read as regions: a side column stacks its cells top to
+    // bottom, a band lays its own left to right, and a block with no cell
     // goes to whichever column is shorter.
-    const centerShape = shapes.get("__center");
-    const region = { left: [] as Shape[], right: [] as Shape[], top: [] as Shape[], bottom: [] as Shape[] };
-    const ordered = [...shapes.values()].filter((sh) => sh.name !== "__center").sort((a, b) => {
-        const sa = slots[a.name] ?? [9, 9], sb = slots[b.name] ?? [9, 9];
+    const start: Regions = { left: [], right: [], top: [], bottom: [] };
+    const columnHeight = (names: string[]) => colHeight(names.map((g) => shapeOf(g, groups.get(g)!, true)));
+    const ordered = [...groups.keys()].filter((g) => g !== CENTER).sort((a, b) => {
+        const sa = slots[a] ?? [9, 9], sb = slots[b] ?? [9, 9];
         return sa[1] - sb[1] || sa[0] - sb[0];
     });
-    const GAP = 28, PAD = 24;
-    const colHeight = (col: Shape[]) => col.reduce((t, sh) => t + sh.h, 0) + Math.max(0, col.length - 1) * GAP;
-    for (const sh of ordered) {
-        const slot = slots[sh.name];
-        if (slot && slot[0] === 0) region.left.push(sh);
-        else if (slot && slot[0] === 2) region.right.push(sh);
-        else if (slot && slot[1] === 0) region.top.push(sh);
-        else if (slot && slot[1] === 2) region.bottom.push(sh);
-        else (colHeight(region.left) <= colHeight(region.right) ? region.left : region.right).push(sh);
+    for (const g of ordered) {
+        const slot = slots[g];
+        if (slot && slot[0] === 0) start.left.push(g);
+        else if (slot && slot[0] === 2) start.right.push(g);
+        else if (slot && slot[1] === 0) start.top.push(g);
+        else if (slot && slot[1] === 2) start.bottom.push(g);
+        else (columnHeight(start.left) <= columnHeight(start.right) ? start.left : start.right).push(g);
     }
-    const bandWidth = (band: Shape[]) => band.reduce((t, sh) => t + sh.w, 0) + Math.max(0, band.length - 1) * GAP;
-    const colWidth = (col: Shape[]) => Math.max(0, ...col.map((sh) => sh.w));
-    const bandHeight = (band: Shape[]) => Math.max(0, ...band.map((sh) => sh.h));
+    let plan: Plan = { leads: order.map((p) => p.id), regions: start };
 
-    // Three columns, each centred on the canvas's vertical middle: the side
-    // columns stack their households; the middle column stacks the top band,
-    // the leads and the bottom band, tight against each other — so a tall
-    // side column never pushes the bottom band away from the leads.
-    const leftW = colWidth(region.left), rightW = colWidth(region.right);
-    const centerW = centerShape?.w ?? 0, centerH = centerShape?.h ?? 0;
-    const topW = bandWidth(region.top), bottomW = bandWidth(region.bottom);
-    const topH = bandHeight(region.top), bottomH = bandHeight(region.bottom);
-    const midColW = Math.max(centerW, topW, bottomW);
-    const midColH = topH + (topH ? GAP : 0) + centerH + (bottomH ? GAP : 0) + bottomH;
-    const leftH = colHeight(region.left), rightH = colHeight(region.right);
-    const contentW = leftW + (leftW ? GAP : 0) + midColW + (rightW ? GAP : 0) + rightW;
-    const width = Math.max(opts.width, contentW + 2 * PAD);
-    const height = Math.round(Math.max(leftH, rightH, midColH, 320) + 2 * PAD);
-    const contentLeft = (width - contentW) / 2;
-
-    const placeColumn = (col: Shape[], x0: number, w: number) => {
-        let y = (height - colHeight(col)) / 2;
-        for (const sh of col) { sh.x = x0 + (w - sh.w) / 2; sh.y = y; y += sh.h + GAP; }
-    };
-    placeColumn(region.left, contentLeft, leftW);
-    placeColumn(region.right, contentLeft + contentW - rightW, rightW);
-
-    const midX = contentLeft + leftW + (leftW ? GAP : 0);
-    let y = (height - midColH) / 2;
-    let x = midX + (midColW - topW) / 2;
-    for (const sh of region.top) { sh.x = x; sh.y = y + (topH - sh.h) / 2; x += sh.w + GAP; }
-    y += topH + (topH ? GAP : 0);
-    if (centerShape) { centerShape.x = midX + (midColW - centerW) / 2; centerShape.y = y; }
-    y += centerH + (bottomH ? GAP : 0);
-    x = midX + (midColW - bottomW) / 2;
-    for (const sh of region.bottom) { sh.x = x; sh.y = y + (bottomH - sh.h) / 2; x += sh.w + GAP; }
-
-    const blocks: Block[] = [];
-    for (const sh of shapes.values()) {
-        const { members, perRow, rows, dx, dy } = sh;
-        const cx = sh.x + sh.w / 2, cy = sh.y + 16 + (rows * dy) / 2;
-        members.forEach((p, i) => {
-            const row = Math.floor(i / perRow), col = i % perRow;
-            const inRow = Math.min(perRow, members.length - row * perRow);
-            p.x = cx + (col - (inRow - 1) / 2) * dx;
-            p.y = cy + (row - (rows - 1) / 2) * dy;
-        });
-        if (sh.name !== "__center") blocks.push({ name: sh.name, x: sh.x, y: sh.y, w: sh.w, h: sh.h });
+    if (mode === "best" && ordered.length >= 2) {
+        const leads = plan.leads;
+        const tieLinks = links.map(({ l }) => l);
+        const cost = (regions: Regions) => {
+            const placed = placeHouseholds(people, { leads, regions }, minWidth, groups);
+            return scoreLayout({ people, ...placed }, tieLinks).cost;
+        };
+        const startCost = cost(start);
+        const found = improveRegions(start, cost);
+        if (found.cost < 0.97 * startCost) plan = { leads, regions: found.regions };
     }
+
+    // A handful is plenty: one chart, its views, and the editor's last few states
+    if (plans.size >= 24) plans.delete(plans.keys().next().value!);
+    plans.set(key, plan);
+    return plan;
+}
+
+/**
+ * The chart: the leads in the middle, households in blocks to their left and
+ * right, above and below, straight links between them. No simulation — a
+ * chart that is read, not explored, and that draws the same way every time.
+ * The canvas takes the size the households need; a wide one scrolls.
+ *
+ * A link between a lead and someone else is not written on the line; it
+ * becomes a caption under that someone ("mother · Ae Sun"). Only lead↔lead
+ * and outer↔outer links keep a label on the line. That is what keeps the
+ * middle of the chart — where a dozen links converge — free of text.
+ */
+export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layout {
+    const keep = new Set(opts.everyone ? map.people.map((p) => p.id) : map.compact.people);
+    const center = new Set(map.compact.center ?? defaultCenter(map.main));
+
+    const people: LaidOutPerson[] = map.people
+        .filter((p) => keep.has(p.id) && ((opts.ghosts ?? true) || p.inCast) && !(opts.hidePerson?.(p.id) ?? false))
+        .map((p) => ({ ...p, x: 0, y: 0, lead: center.has(p.id), captions: [] }));
+    const byId = new Map(people.map((p) => [p.id, p]));
+
+    // Moments are never lines: the chart draws what lasts, and a rescue in
+    // episode 3 is read in the panel of the pair, not hung between two faces.
+    const links = map.links
+        .map((l, index) => ({ l, index }))
+        .filter(({ l }) => !isEvent(l))
+        .filter(({ l }) => byId.has(l.from) && byId.has(l.to) && !(opts.hideLink?.(l) ?? false))
+        .filter(({ l }) => !opts.types || opts.types.has(l.type))
+        // A link that is both a reveal and inferred is a reveal first: the
+        // spoiler gate decides it alone, or a reader who opened the reveals
+        // would still be missing one, and one who opened the inferred links
+        // could not see it at all when the reveals had nothing else to count.
+        .filter(({ l }) => (opts.inferred ?? false) || !l.inferred || l.reveal);
+
+    writeCaptions(people, links, center);
+    const onLine = (l: MapLink) => center.has(l.from) && center.has(l.to);
+
+    const { width, height, blocks } = placeHouseholds(people, planOf(map, opts.width, opts.plan), opts.width);
 
     // Several links between one pair fan out as arcs.
     const pairCount = new Map<string, number>();
@@ -630,9 +908,9 @@ export function layoutCompact(map: CharacterMapData, opts: LayoutOptions): Layou
 
     // How far above the row a lead↔lead link rises when a third lead sits
     // between its ends: enough for its line and its word to clear that face.
-    const OVER = PORTRAIT_R + 28;
+    const OVER = LEAD_R + 28;
     // How close a line that is not a lead's own may pass to a lead's face
-    const CLEAR = PORTRAIT_R + 26;
+    const CLEAR = LEAD_R + 26;
 
     const laid: LaidOutLink[] = links.map(({ l, index }) => {
         const a = byId.get(l.from)!, b = byId.get(l.to)!;

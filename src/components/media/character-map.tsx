@@ -20,6 +20,8 @@ import {
     LINK_TYPES as TYPES,
     portrait,
     PORTRAIT_R,
+    LEAD_R,
+    defaultCenter,
     TYPE_CLASS,
     CAPTION_DOT,
     CAPTION_STEP,
@@ -101,17 +103,24 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 
 const W = 1100;
 const R = PORTRAIT_R;
+/** A face on the edge of the story (see `small` in the component): a size down from R, as the leads (LEAD_R) are a size up */
+const SMALL_R = 21;
 /** How far a line steps back when it is not between two leads: a support role's line to a lead, and one between two support roles */
 const SPOKE_OPACITY = 0.45;
 const OUTER_OPACITY = 0.3;
-/** How far from a face's centre an arrow's tip stops: just outside the ring */
-const ARROW_GAP = R + 3;
+/** How far beyond a face's ring an arrow's tip stops */
+const ARROW_GAP = 3;
+/**
+ * A tie to a lead, at rest, in no colour: the caption under the face says
+ * what it is, and thirty lines in six colours crossing the chart said it a
+ * second time, louder. The colour comes back under a focus or a pick.
+ */
+const NEUTRAL = "text-fg-dim";
 /**
  * An arrow's size in the chart's own units, whatever its line's width: sized
  * by the stroke, the leads' thicker lines grew arrows a size up, and a
- * hovered line's arrow swelled with it. The arrows mid-line (a support role's
- * into a lead, a trunk's) are drawn at the same size. Ten, not fourteen: a
- * triangle as wide as a chip outweighed the lines it sat on.
+ * hovered line's arrow swelled with it. Ten, not fourteen: a triangle as
+ * wide as a chip outweighed the lines it sat on.
  */
 const ARROW_SIZE = 10;
 /** How far the line runs under the arrow's base, so no seam shows between them */
@@ -123,9 +132,13 @@ const ARROW_OVERLAP = 1;
 // Eight, not fourteen: the arrows stop at its edge, and at fourteen they
 // hung well clear of the face they point at.
 const MOAT = 8;
-/** A block's ties to a lead share one line from this many members up, and two such lines leave the block this far apart */
-const TRUNK_MIN = 3;
-const TRUNK_GAP = 22;
+/**
+ * A block's ties to a lead share one line from this many members up. Two:
+ * once a trunk is one neutral line whatever its ties are, there is only one
+ * per block and lead, so two members' trunks no longer cross another's
+ * (they did in Kang Chul's circle, when a block had one per kind of tie).
+ */
+const TRUNK_MIN = 2;
 /** How far outside its block's edge a trunk's knot sits */
 const TRUNK_OUT = 16;
 /** The most a twig's turn into its trunk reaches back from the knot */
@@ -376,12 +389,15 @@ export function CharacterMap({
     // ex after the break — is drawn quieter: on the chart, out of the story.
     const inactive = useMemo(() => new Set(asOf ? layout.people.filter((p) => !personActiveAt(map.links, p.id, episode)).map((p) => p.id) : []), [asOf, layout, map, episode]);
 
-    // Trunks: when three or more members of one block have the same kind of
-    // tie to the same lead, pointing the same way (a murdered family's four
-    // "murdered father / mother / brother / sister" to Kang Chul), they
-    // share one line from the block's edge to the lead, and each face
-    // reaches that edge by a short twig. Four grey lines across the chart
-    // become one. Every link keeps its caption, its click and its panel.
+    // Trunks: when two or more members of one block are tied to the same lead
+    // (a murdered family's four "murdered father / mother / brother / sister"
+    // to Kang Chul), they share one line from the block's edge to the lead,
+    // and each face reaches that edge by a short twig. Every link keeps its
+    // caption, its click and its panel. Neither the kind of tie nor the way it
+    // reads splits a trunk: at rest it is neutral (NEUTRAL) and has no arrow,
+    // the captions under the faces saying the rest, and a twig takes its
+    // tie's colour under a focus. Split by kind and direction, a lab's "her
+    // professor", "her senior" and "lab teammate" were three lines across.
     const trunks = useMemo(() => {
         const people = new Map(layout.people.map((p) => [p.id, p]));
         const blocks = new Map(layout.blocks.map((b) => [b.name, b]));
@@ -391,16 +407,13 @@ export function CharacterMap({
             if (!a || !b || a.lead === b.lead || l.onLine) continue;
             const [member, lead] = a.lead ? [b, a] : [a, b];
             if (!blocks.has(member.group)) continue;
-            const dir = !l.directed ? "both" : l.to === lead.id ? "in" : "out";
-            const key = [member.group, lead.id, l.type, dir].join("|");
+            const key = [member.group, lead.id].join("|");
             groups.set(key, [...(groups.get(key) ?? []), l]);
         }
-        const out: { key: string; links: LaidOutLink[]; lead: { x: number; y: number }; port: { x: number; y: number }; members: Map<number, { x: number; y: number }>; dir: string }[] = [];
+        const out: { key: string; links: LaidOutLink[]; lead: { x: number; y: number }; port: { x: number; y: number }; members: Map<number, { x: number; y: number }> }[] = [];
         for (const [key, links] of groups) {
-            const [group, leadId, , dir] = key.split("|");
+            const [group, leadId] = key.split("|");
             const faces = new Set(links.map((l) => (l.from === leadId ? l.to : l.from)));
-            // Two lines are not a knot, and a two-member trunk sharing its
-            // block with another one crossed it (Kang Chul's circle)
             if (faces.size < TRUNK_MIN) continue;
             const block = blocks.get(group)!, lead = people.get(leadId)!;
             // The port: where a line from the block's centre to the lead leaves the block
@@ -416,22 +429,7 @@ export function CharacterMap({
                 const m = people.get(l.from === leadId ? l.to : l.from)!;
                 return [l.index, { x: m.x, y: m.y }] as const;
             }));
-            out.push({ key, links, lead: { x: lead.x, y: lead.y }, port, members, dir });
-        }
-        // Two trunks from one block to one lead would leave by the same port
-        // and lie on each other: spread them along the block's edge
-        const byEnds = new Map<string, typeof out>();
-        for (const t of out) {
-            const k = t.key.split("|").slice(0, 2).join("|");
-            byEnds.set(k, [...(byEnds.get(k) ?? []), t]);
-        }
-        for (const list of byEnds.values()) {
-            if (list.length < 2) continue;
-            list.forEach((t, i) => {
-                const dx = t.lead.x - t.port.x, dy = t.lead.y - t.port.y, len = Math.hypot(dx, dy) || 1;
-                const off = (i - (list.length - 1) / 2) * TRUNK_GAP;
-                t.port = { x: t.port.x + (-dy / len) * off, y: t.port.y + (dx / len) * off };
-            });
+            out.push({ key, links, lead: { x: lead.x, y: lead.y }, port, members });
         }
         return out;
     }, [layout]);
@@ -580,6 +578,52 @@ export function CharacterMap({
         return !l || linkTouches(l, focus);
     };
 
+    // At rest — no face under the pointer, nothing picked — a face says what it
+    // is to each lead: one caption per lead it is tied to, two at most, or,
+    // tied to no lead, its first. The lead's name goes when there is only one
+    // lead to point at, since the line says it; with two it stays, or "lab
+    // teammate" twice says nothing. Every other caption comes back under a
+    // focus or a pick. With all of them shown, the chart was a reference table
+    // laid out as a picture — Sunshine through the Rain had 105 lines of text
+    // on screen at rest; it has 70 now. The kept ones are written first, so a
+    // focus adds captions below them instead of moving them.
+    const atRest = !focus && !picked;
+    const restCaptions = useMemo(() => {
+        const leads = layout.people.filter((p) => p.lead).map((p) => p.id);
+        const out = new Map<string, { ordered: Caption[]; kept: Set<number>; bare: boolean }>();
+        for (const p of layout.people) {
+            const perLead = leads.flatMap((id) => {
+                const c = p.captions.find((cc) => {
+                    const l = linkOf.get(cc.linkIndex);
+                    return !!l && (l.from === id || l.to === id);
+                });
+                return c ? [c] : [];
+            });
+            const kept = new Set((perLead.length ? perLead : p.captions.slice(0, 1)).map((c) => c.linkIndex));
+            out.set(p.id, { ordered: [...p.captions.filter((c) => kept.has(c.linkIndex)), ...p.captions.filter((c) => !kept.has(c.linkIndex))], kept, bare: perLead.length === 1 });
+        }
+        return out;
+    }, [layout, linkOf]);
+
+    // The periphery a size down: someone the story ties by one tie, and not
+    // as a lead's family. The eye then has a path — the leads, the people
+    // round them, the rest — where every face the same size gave it none.
+    // Read from the whole chart less the reveals (a face's size must not give
+    // a twist away), so a face keeps its size at every stop.
+    const small = useMemo(() => {
+        const center = new Set(map.compact.center ?? defaultCenter(map.main));
+        const ties = map.links.filter((l) => !isEvent(l) && !l.reveal);
+        const out = new Set<string>();
+        for (const p of map.people) {
+            if (center.has(p.id)) continue;
+            const mine = ties.filter((l) => l.from === p.id || l.to === p.id);
+            const familyToLead = mine.some((l) => l.type === "family" && (center.has(l.from) || center.has(l.to)));
+            if (!familyToLead && mine.length < 2) out.add(p.id);
+        }
+        return out;
+    }, [map]);
+    const faceR = (p: { id: string; lead: boolean }) => (p.lead ? LEAD_R : small.has(p.id) ? SMALL_R : R);
+
     const toggleType = (t: LinkType) =>
         setTypes((prev) => {
             const next = new Set(prev);
@@ -720,25 +764,15 @@ export function CharacterMap({
                             </marker>
                         ))}
                         <radialGradient id="cm-moat">
-                            <stop offset={R / (R + MOAT)} style={{ stopColor: GROUND, stopOpacity: 1 }} />
+                            <stop offset={LEAD_R / (LEAD_R + MOAT)} style={{ stopColor: GROUND, stopOpacity: 1 }} />
                             <stop offset={1} style={{ stopColor: GROUND, stopOpacity: 0 }} />
                         </radialGradient>
                         {layout.people.map((p) => (
                             <clipPath key={p.id} id={`cm-clip-${p.id}`}>
-                                <circle r={R - 2} />
+                                <circle r={faceR(p) - 2} />
                             </clipPath>
                         ))}
                     </defs>
-
-                    {/* Blocks: a dashed outline and a name, the way a broadcaster's chart boxes a household */}
-                    {layout.blocks.map((b) => (
-                        <g key={b.name} className="text-fg-dim">
-                            <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={14} fill="none" className="stroke-line-soft" strokeDasharray="3 4" />
-                            <text x={b.x + 10} y={b.y - 5} fill="currentColor" className="font-mono text-[10px] uppercase tracking-[.08em]">
-                                {b.name}
-                            </text>
-                        </g>
-                    ))}
 
                     {/* Links, under the faces. A link with a word on it (the leads') is
                         drawn over the others, so its line sits where its word does — a
@@ -759,23 +793,25 @@ export function CharacterMap({
                         const leads = Number(!!byId.get(l.from)?.lead) + Number(!!byId.get(l.to)?.lead);
                         const asked = active || lit || (!faded && (!!near || !!picked));
                         const tier = asked ? 1 : leads === 2 ? 1 : leads === 1 ? SPOKE_OPACITY : OUTER_OPACITY;
-                        // A directed line stops at the ring, so its arrow sits on it; the others run under the faces
-                        // A support role's arrow into a lead rides the middle of its line:
-                        // a dozen of them at the lead's ring piled into one smudge. The
-                        // leads' own arrows, and arrows into a support role, stay at the end.
-                        const midArrow = l.directed && leads === 1 && !!byId.get(l.to)?.lead;
-                        const endArrow = l.directed && !midArrow;
+                        // A tie to a lead rests in no colour (NEUTRAL) until something asks for it
+                        const neutral = leads === 1 && !asked;
+                        // A directed line stops at the ring, so its arrow sits on it; the others run under the faces.
+                        // A support role's line into a lead has no arrow: the caption under
+                        // the support role already reads it ("her roommate · Zheng Yu"), and
+                        // the arrow that rode the middle of each such line put a dozen
+                        // triangles round every lead. The leads' own arrows, and arrows into
+                        // a support role, stay at the end — the latter once its line has its
+                        // colour back: a grey line under a coloured tip read as two things.
+                        const endArrow = l.directed && !neutral && !(leads === 1 && !!byId.get(l.to)?.lead);
                         // The line stops at the arrow's base, not its tip: run to the tip, its
                         // round cap and its width stuck out round the point and blunted it
-                        const d = linkPath(l, !endArrow ? 0 : (byId.get(l.to)?.lead ? R + MOAT : ARROW_GAP) + ARROW_SIZE - ARROW_OVERLAP);
+                        const to = byId.get(l.to);
+                        const d = linkPath(l, !endArrow || !to ? 0 : (to.lead ? LEAD_R + MOAT : faceR(to) + ARROW_GAP) + ARROW_SIZE - ARROW_OVERLAP);
                         // Thinner as it steps back, so the leads' lines carry the chart and the
                         // long spokes crossing it stop outshouting them
                         const width = active ? 3.5 : lit ? 3 : leads === 2 ? 2.5 : leads === 1 ? 1.5 : 1.25;
-                        // The curve's middle and its direction there — for a quadratic,
-                        // the chord's direction
-                        const mid = midArrow ? { x: (l.x1 + 2 * l.cx + l.x2) / 4, y: (l.y1 + 2 * l.cy + l.y2) / 4, deg: (Math.atan2(l.y2 - l.y1, l.x2 - l.x1) * 180) / Math.PI } : null;
                         return (
-                            <g key={l.index} className={TYPE_CLASS[l.type]} style={{ opacity: faded ? 0.08 : tier * (guessed(l) ? 0.4 : 1), transition: "opacity .15s" }}>
+                            <g key={l.index} className={neutral ? NEUTRAL : TYPE_CLASS[l.type]} style={{ opacity: faded ? 0.08 : tier * (guessed(l) ? 0.4 : 1), transition: "opacity .15s" }}>
                                 <path d={d} fill="none" stroke="currentColor" strokeWidth={12} strokeLinecap="round" strokeOpacity={picked?.index === l.index ? 0.3 : lit ? 0.18 : 0} style={{ transition: "stroke-opacity .15s" }} />
                                 <path
                                     d={d}
@@ -787,14 +823,6 @@ export function CharacterMap({
                                     markerEnd={endArrow ? `url(#cm-arrow-${l.type})` : undefined}
                                     style={{ transition: "stroke-width .15s" }}
                                 />
-                                {mid && (
-                                    <path
-                                        d="M-4,-4L4,0L-4,4Z"
-                                        fill="currentColor"
-                                        transform={`translate(${mid.x},${mid.y}) rotate(${mid.deg}) scale(${ARROW_SIZE / 8})`}
-                                        pointerEvents="none"
-                                    />
-                                )}
                                 <path
                                     d={d}
                                     fill="none"
@@ -820,11 +848,13 @@ export function CharacterMap({
                         const tier = asked ? 1 : SPOKE_OPACITY;
                         // The trunk a shade heavier than its twigs, so many-into-one reads at a glance
                         const width = anyOn ? 3 : 2;
-                        const type = t.links[0].type;
+                        // Colour comes back on the ties something asks for: a twig in its tie's
+                        // colour, and the trunk too when what it then carries is one kind of tie
+                        // (a member read on its own); several kinds keep it neutral.
+                        const lit = (l: LaidOutLink) => on(l) || touched(l) || linkTouches(l, focus);
+                        const litLinks = t.links.filter(lit);
+                        const type = litLinks.length > 0 && litLinks.every((l) => l.type === litLinks[0].type) ? litLinks[0].type : null;
                         const dash = t.links.every((l) => l.reveal) ? "6 5" : t.links.every((l) => l.inferred) ? "2 4" : undefined;
-                        // the trunk's arrow, mid-line, pointing the way the ties read
-                        const [ax, ay, bx, by] = t.dir === "out" ? [t.lead.x, t.lead.y, t.port.x, t.port.y] : [t.port.x, t.port.y, t.lead.x, t.lead.y];
-                        const deg = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
                         // The trunk's direction, knot to lead, and how far back from the knot a twig starts to turn
                         const tl = Math.hypot(t.lead.x - t.port.x, t.lead.y - t.port.y) || 1;
                         const ux = (t.lead.x - t.port.x) / tl, uy = (t.lead.y - t.port.y) / tl;
@@ -837,11 +867,8 @@ export function CharacterMap({
                             return Math.min(dist * 0.5, TWIG_BEND) * Math.max(0, (along - 0.3) / 0.7);
                         };
                         return (
-                            <g key={t.key} className={TYPE_CLASS[type]} style={{ opacity: allFaded ? 0.08 : tier, transition: "opacity .15s" }}>
+                            <g key={t.key} className={type ? TYPE_CLASS[type] : NEUTRAL} style={{ opacity: allFaded ? 0.08 : tier, transition: "opacity .15s" }}>
                                 <path d={`M${t.port.x},${t.port.y}L${t.lead.x},${t.lead.y}`} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeDasharray={dash} style={{ transition: "stroke-width .15s" }} />
-                                {t.dir !== "both" && (
-                                    <path d="M-4,-4L4,0L-4,4Z" fill="currentColor" transform={`translate(${(t.port.x + t.lead.x) / 2},${(t.port.y + t.lead.y) / 2}) rotate(${deg}) scale(${ARROW_SIZE / 8})`} pointerEvents="none" />
-                                )}
                                 <path
                                     d={`M${t.port.x},${t.port.y}L${t.lead.x},${t.lead.y}`}
                                     fill="none"
@@ -858,8 +885,10 @@ export function CharacterMap({
                                     // so the ties flow into one line like streams into a river
                                     // instead of meeting it at an angle
                                     const d = `M${m.x},${m.y}Q${t.port.x - ux * bend(m)},${t.port.y - uy * bend(m)} ${t.port.x},${t.port.y}`;
+                                    // Neutral unless lit, said outright: left to inherit, the other members'
+                                    // twigs took the colour the trunk took for the one being read
                                     return (
-                                        <g key={l.index} style={{ opacity: linkFaded(l) ? 0.3 : on(l) ? 1 : 0.7 }}>
+                                        <g key={l.index} className={lit(l) ? TYPE_CLASS[l.type] : NEUTRAL} style={{ opacity: linkFaded(l) ? 0.3 : on(l) ? 1 : 0.7 }}>
                                             <path d={d} fill="none" stroke="currentColor" strokeWidth={on(l) ? 3 : 1} strokeLinecap="round" strokeDasharray={l.reveal ? "6 5" : l.inferred ? "2 4" : undefined} />
                                             <path
                                                 d={d}
@@ -888,17 +917,38 @@ export function CharacterMap({
                     {layout.people
                         .filter((p) => p.lead)
                         .map((p) => (
-                            <circle key={p.id} cx={p.x} cy={p.y} r={R + MOAT} fill="url(#cm-moat)" style={{ opacity: faceFaded(p.id) ? 0 : 1, transition: "opacity .15s" }} pointerEvents="none" />
+                            <circle key={p.id} cx={p.x} cy={p.y} r={LEAD_R + MOAT} fill="url(#cm-moat)" style={{ opacity: faceFaded(p.id) ? 0 : 1, transition: "opacity .15s" }} pointerEvents="none" />
                         ))}
+
+                    {/* Households: no box, no rule — only the name, above the faces. It
+                        is told from a person's name by its type alone: bigger and lighter
+                        (15px regular, muted), where a name is 12px semibold white. In the
+                        names' own type it read as one more person; on a hairline it was
+                        one more line on a chart made of lines; in a box (dashed, then a
+                        faint ground) each household was shut in and the chart had no air.
+                        The group itself is the faces standing close (INNER) and the room
+                        round them (GAP). Drawn over the lines and under the faces. */}
+                    {layout.blocks.map((b) => (
+                        <text key={b.name} x={b.x + b.w / 2} y={b.y + 24} textAnchor="middle" className="fill-fg-muted text-[15px] font-normal" style={textStroke} pointerEvents="none">
+                            {b.name}
+                        </text>
+                    ))}
 
                     {/* Faces */}
                     {layout.people.map((p) => {
                         const faded = faceFaded(p.id);
+                        const r = faceR(p);
+                        const smallFace = r === SMALL_R;
+                        // The actor is the panel's business, and the face's when it is read:
+                        // under every face it was thirty more lines of text at rest. Its line
+                        // keeps its place empty, so a focus does not push the captions down.
+                        const showActor = hover === p.id || (selected?.kind === "person" && selected.id === p.id);
+                        const rest = restCaptions.get(p.id);
                         // Text is centred under the face unless that would run it off the
                         // frame's edge; then it hangs from the face's near side instead.
                         const widest = Math.max(p.name.length * 6.8, actorLine(p).length * 5.7, ...p.captions.map(captionWidth));
                         const anchor = p.x - widest / 2 < 8 ? "start" : p.x + widest / 2 > layout.width - 8 ? "end" : "middle";
-                        const tx = anchor === "start" ? -R : anchor === "end" ? R : 0;
+                        const tx = anchor === "start" ? -r : anchor === "end" ? r : 0;
                         return (
                             <g
                                 key={p.id}
@@ -913,7 +963,7 @@ export function CharacterMap({
                                 className="cursor-pointer"
                             >
                                 <circle
-                                    r={R}
+                                    r={r}
                                     // A support role's ring in fg-faint: at line-strong (10%) it vanished
                                     // against the photo, and a face with no edge sat loose on the chart
                                     className={p.lead ? "fill-surface-2 stroke-sky-400" : p.inCast ? "fill-surface-2" : "fill-surface-1 stroke-fg-dim"}
@@ -922,30 +972,32 @@ export function CharacterMap({
                                     strokeDasharray={p.inCast ? undefined : "4 3"}
                                 />
                                 {portrait(p) ? (
-                                    <image href={portrait(p)!} x={-(R - 2)} y={-(R - 2)} width={2 * (R - 2)} height={2 * (R - 2)} clipPath={`url(#cm-clip-${p.id})`} preserveAspectRatio="xMidYMid slice" />
+                                    <image href={portrait(p)!} x={-(r - 2)} y={-(r - 2)} width={2 * (r - 2)} height={2 * (r - 2)} clipPath={`url(#cm-clip-${p.id})`} preserveAspectRatio="xMidYMid slice" />
                                 ) : (
                                     <text dy={4} textAnchor="middle" className="fill-fg-faint font-mono text-[11px]">
                                         ?
                                     </text>
                                 )}
-                                <text x={tx} dy={R + 15} textAnchor={anchor} className="fill-fg text-[12px] font-semibold" style={textStroke}>
+                                <text x={tx} dy={r + 15} textAnchor={anchor} className={`fill-fg ${smallFace ? "text-[11px]" : "text-[12px]"} font-semibold`} style={textStroke}>
                                     {p.name.replace(/ \(.*\)$/, "")}
                                 </text>
-                                <text x={tx} dy={R + 27} textAnchor={anchor} className="fill-fg-dim font-mono text-[9.5px]" style={textStroke}>
+                                <text x={tx} dy={r + 27} textAnchor={anchor} className="fill-fg-dim font-mono text-[9.5px]" style={{ ...textStroke, opacity: showActor ? 1 : 0, transition: "opacity .15s" }}>
                                     {actorLine(p)}
                                 </text>
                                 {labels &&
-                                    p.captions.map((c, i) => {
-                                        const speaks = captionSpeaks(c.linkIndex);
+                                    (rest?.ordered ?? p.captions).map((c, i) => {
+                                        const speaks = atRest ? !!rest?.kept.has(c.linkIndex) : captionSpeaks(c.linkIndex);
                                         const link = map.links[c.linkIndex];
                                         const tone = byId.get(link.from)?.lead || byId.get(link.to)?.lead ? SPOKE_OPACITY : OUTER_OPACITY;
+                                        // At rest, a caption whose lead is the face's only one drops that lead's name
+                                        const shown = atRest && rest?.bare ? { ...c, target: "" } : c;
                                         return (
                                             <CaptionRow
-                                                key={i}
+                                                key={c.linkIndex}
                                                 x={tx}
-                                                y={R + 39 + i * CAPTION_STEP}
+                                                y={r + 39 + i * CAPTION_STEP}
                                                 anchor={anchor}
-                                                caption={c}
+                                                caption={shown}
                                                 tone={tone}
                                                 lit={hoverLink === c.linkIndex || picked?.index === c.linkIndex}
                                                 className={`cursor-pointer ${TYPE_CLASS[c.type]} ${c.reveal ? "italic" : ""}`}

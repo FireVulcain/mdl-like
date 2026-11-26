@@ -20,14 +20,20 @@ the script below) is where the text a chart is read from is gathered first.
 
 ## Adding a chart
 
-1. Find the MDL slug (`/search/q/<title>` on the scraper, or the MDL URL).
+1. Find the MDL slug (`/search/q/<title>` on the scraper, or the MDL URL) —
+   or skip it: the script below also takes the site's own page,
+   `tmdb-307853` or `https://dramatrackr.fr/media/tmdb-307853`, and looks
+   the slug up in CachedMdlData.
 2. `npx tsx scripts/character-map-inputs.ts <slug>` — writes
    `inputs/<slug>.txt`: the MDL cast with its `[bracket]` notes, the synopsis,
    and the character section of the Wikipedia articles it found (ko for Korean
    dramas, zh + en for Chinese). If a search picked the wrong article, pass
    the title: `--ko "제목"`, `--zh "标题"`, `--en "Title"` — and record it in
    `wiki-titles.json` (`slug → { ko, zh, en }`), which the script reads first,
-   so no other machine has to find it again.
+   so no other machine has to find it again. `--recaps` appends the kept
+   episode recaps and prints the line each one starts on; `--range 1-8`
+   keeps the recaps of those episodes only, in `inputs/<slug>.ep1-8.txt` —
+   24 CPOPHome recaps come to about 80K tokens, too much for one read.
 3. Read the inputs and write `<slug>.json` in the shape below.
 4. `npm run db:seed-character-maps` (re-runnable; replaces the row). It
    pulls first — see below — so a chart written from the media page is
@@ -288,7 +294,15 @@ before it is written:
 - `compact.blocks` maps each group to a cell of a 3×3 grid: column 0 / 2 for
   the left / right column, row 0 / 2 in column 1 for the top / bottom band.
   The leads own the middle cell. A group without a cell goes to the shorter
-  column.
+  column. The grid is where the page **starts**: `planOf` in
+  `src/lib/character-map.ts` then moves blocks between the columns and bands
+  while a score drops — line length, lines crossing, lines run through a
+  household not their own, canvas size — and keeps the result only when it
+  beats the grid by 3%. It reads the whole chart minus the reveals, once, so
+  a block keeps its place at every stop of the slider and a hidden tie never
+  moves one. `npx tsx scripts/measure-character-map-layouts.ts [slug…]`
+  compares the grid with what the page draws (Nov 2026, 182 charts: 1686
+  crossings → 593, 221 lines through a block → 29, line length −15%).
 - `compact.center` is who sits in the middle, one row. Without it, every
   main role MDL lists sits there when it lists up to four (`MAX_CENTER`,
   `defaultCenter` in `src/lib/character-map.ts`) — a story told by four
@@ -459,12 +473,13 @@ page's `?tags=` links — writes that file:
 
 On CPOPHome, this one — run in the console on the drama's page there,
 with `OFFSET` the episodes of the parts before (0 for a whole drama) —
-writes the same file:
+writes the same file. It waits 1.5 s between pages and retries a refused
+page after 20 s, then 45 s: CPOPHome's rate limit (error 1015) trips at
+about 0.4 s between pages. Each recap URL carries a throwaway `?nc=` so a
+cached copy is never read:
 
 ```js
-(async()=>{const OFFSET=0;const slug=location.pathname.split("/").filter(Boolean)[0];const nums=[...new Set([...document.querySelectorAll("ul.recap_selector a[href]")].map(a=>+(a.getAttribute("href").match(/\/recap\/(\d+)\/?$/)||[])[1]).filter(n=>n>OFFSET))].sort((a,b)=>a-b);const out=[];for(const n of nums){const url=`/${slug}/recap/${n}/`;const doc=new DOMParser().parseFromString(await(await fetch(url)).text(),"text/html");const name=(doc.title.match(/^(.*?)\s+Episode\s+\d+\s+Recap/i)||[])[1]||slug;const text=[...doc.querySelectorAll("div.entry-content > p")].map(p=>p.textContent.replace(/\s+/g," ").trim()).filter(Boolean).join("
-
-");if(text.length>200)out.push({source:"cpophome",title:`${name}: Episode ${n}`,url:location.origin+url,from:n-OFFSET,to:n-OFFSET,text});await new Promise(r=>setTimeout(r,400));}const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));a.download="cpophome.json";a.click();})();
+(async()=>{const OFFSET=0;const slug=location.pathname.split("/").filter(Boolean)[0];const nums=[...new Set([...document.querySelectorAll("ul.recap_selector a[href]")].map(a=>+(a.getAttribute("href").match(/\/recap\/(\d+)\/?$/)||[])[1]).filter(n=>n>OFFSET))].sort((a,b)=>a-b);const out=[];for(const n of nums){const url=`/${slug}/recap/${n}/?nc=${Date.now()}`;let html;for(const wait of [0,20000,45000]){if(wait)await new Promise(r=>setTimeout(r,wait));const res=await fetch(url);if(res.ok){html=await res.text();break;}}if(!html){console.warn("skip",n);continue;}const doc=new DOMParser().parseFromString(html,"text/html");const name=(doc.title.match(/^(.*?)\s+Episode\s+\d+\s+Recap/i)||[])[1]||slug;const text=[...doc.querySelectorAll("div.entry-content > p")].map(p=>p.textContent.replace(/\s+/g," ").trim()).filter(Boolean).join("\n\n");if(text.length>200)out.push({source:"cpophome",title:`${name}: Episode ${n}`,url:location.origin+`/${slug}/recap/${n}/`,from:n-OFFSET,to:n-OFFSET,text});console.log("ep",n,text.length);await new Promise(r=>setTimeout(r,1500));}const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));a.download="cpophome.json";a.click();})();
 ```
 
 Either file loads from the command line with
