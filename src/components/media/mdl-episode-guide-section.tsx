@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { kuryanaGetEpisodesList } from "@/lib/kuryana";
 import { EMPTY_SYNOPSIS_TTL_MS, isUnaired } from "@/lib/mdl-episodes";
 import { EpisodeGuide, type MdlEpisodeItem } from "./episode-guide";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 interface TmdbEpisode {
     id: number;
@@ -83,7 +84,7 @@ export async function MdlEpisodeGuideSection({ tmdbEpisodes, season, poster, ext
             mdlEpisodes = listEpisodes.map((ep, i) => {
                 const number = episodeNumbers[i];
                 const cached = cacheMap.get(number);
-                const synopsis = cached?.synopsis?.trim() || null;
+                const synopsis = stripSourceCredit(cached?.synopsis)?.trim() || null;
                 const episodeTitle = cached?.episodeTitle || null;
 
                 const title = episodeTitle ||

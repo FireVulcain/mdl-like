@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Star, ImageOff, Bookmark } from "lucide-react";
 import { UnifiedMedia } from "@/services/media.service";
 import { LinkToTmdbButton } from "@/components/media/link-to-tmdb-button";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 // MDL scores out of 10 but draws five stars, so the bar is the score halved.
 // Two copies of the same row stacked, the filled one clipped to the fraction —
@@ -144,7 +145,7 @@ export function DramaListItem({
                 </div>
 
                 {media.synopsis && (
-                    <p className="mt-2 text-xs md:text-sm leading-relaxed text-fg-soft line-clamp-3">{media.synopsis}</p>
+                    <p className="mt-2 text-xs md:text-sm leading-relaxed text-fg-soft line-clamp-3">{stripSourceCredit(media.synopsis)}</p>
                 )}
             </div>
         </div>

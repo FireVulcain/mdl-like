@@ -6,6 +6,7 @@ import { Star } from "lucide-react";
 import { Tooltip, TooltipArrow, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getMdlPreview, type MdlPreview } from "@/actions/mdl-preview";
 import { MetaLinkList, GENRE_LIST } from "@/components/media/meta-link-list";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 /**
  * Answers kept for the life of the page, keyed by slug.
@@ -68,7 +69,7 @@ function Body({ data }: { data: MdlPreview }) {
                 )}
 
                 {data.synopsis && (
-                    <p className="text-xs leading-relaxed text-fg-muted line-clamp-4">{data.synopsis}</p>
+                    <p className="text-xs leading-relaxed text-fg-muted line-clamp-4">{stripSourceCredit(data.synopsis)}</p>
                 )}
 
                 {/* The same component and the same destination the media pages

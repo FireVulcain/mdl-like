@@ -7,6 +7,7 @@ import { kuryanaGetEpisode, kuryanaGetEpisodesList } from "@/lib/kuryana";
 import { EpisodeReviewCard } from "@/components/media/episode-review-card";
 import type { Metadata } from "next";
 import { mediaMetadata } from "@/lib/page-metadata";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 export async function generateMetadata({
     params,
@@ -149,7 +150,7 @@ export default async function EpisodePage({
                         </h1>
                         {meta}
                         {d.synopsis && (
-                            <p className="text-sm md:text-base text-fg-soft leading-relaxed pt-1">{d.synopsis}</p>
+                            <p className="text-sm md:text-base text-fg-soft leading-relaxed pt-1">{stripSourceCredit(d.synopsis)}</p>
                         )}
                     </div>
                 </div>

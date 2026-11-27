@@ -10,6 +10,7 @@ import { Bookmark, ChevronRight, ImageOff, Star } from "lucide-react";
 import { formatAirDayRelative } from "@/lib/air-moment";
 import { getRowExtras } from "@/lib/row-extras";
 import { SpotlightRow, type SpotlightItem } from "@/components/spotlight-row";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 // Build the slug from the MDL url field (e.g. "/754361-title" → "754361-title")
 export function mdlSlugFromUrl(url: string) {
@@ -211,7 +212,7 @@ export async function DramaRow({
                   rating: media.rating,
                   // The lead clamps it to four lines and the popover to six; past
                   // that it would be payload shipped to the browser for nothing.
-                  synopsis: media.synopsis ? media.synopsis.slice(0, 480) : undefined,
+                  synopsis: media.synopsis ? stripSourceCredit(media.synopsis).slice(0, 480) : undefined,
                   slug: mdlSlugFromUrl(media.id.replace(/^mdl-/, "")),
                   href: resolved.href,
                   bookmarked: resolved.bookmarked,

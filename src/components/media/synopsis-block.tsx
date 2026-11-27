@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 const COLLAPSE_THRESHOLD = 300; // characters, or more than 4 newlines
 
@@ -11,7 +12,8 @@ interface Props {
     heading?: boolean;
 }
 
-export function SynopsisBlock({ text, heading = true }: Props) {
+export function SynopsisBlock({ text: raw, heading = true }: Props) {
+    const text = stripSourceCredit(raw);
     const [expanded, setExpanded] = useState(false);
     const isLong = text.length > COLLAPSE_THRESHOLD || text.split("\n").length > 4;
 

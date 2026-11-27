@@ -7,6 +7,7 @@ import { ChevronDown, ChevronUp, Star, Clock, Check } from "lucide-react";
 import { SourceToggle } from "@/components/media/source-toggle";
 import { SectionHeader, SectionLink } from "@/components/media/section-header";
 import { loadEpisodeSynopsis } from "@/actions/mdl-episodes";
+import { stripSourceCredit } from "@/lib/source-credit";
 
 function isReleased(airDate: string | null | undefined): boolean {
     if (!airDate) return true;
@@ -55,7 +56,8 @@ interface EpisodeGuideProps {
     hideSpoilers?: boolean;
 }
 
-function EpisodeRow({ ep, poster, isWatched }: { ep: Episode; poster: string | null; isWatched?: boolean }) {
+function EpisodeRow({ ep: raw, poster, isWatched }: { ep: Episode; poster: string | null; isWatched?: boolean }) {
+    const ep = { ...raw, overview: stripSourceCredit(raw.overview) };
     const [expanded, setExpanded] = useState(false);
     const hasOverview = ep.overview.trim().length > 0;
     const isLong = ep.overview.length > 150;
@@ -150,7 +152,7 @@ type SynopsisLoad = { state: "idle" | "loading" | "none" | "error" } | { state: 
 function MdlEpisodeRow({ ep, poster, mediaId, mdlSlug, isWatched }: { ep: MdlEpisodeItem; poster: string | null; mediaId?: string; mdlSlug?: string | null; isWatched?: boolean }) {
     const [expanded, setExpanded] = useState(false);
     const [load, setLoad] = useState<SynopsisLoad>({ state: "idle" });
-    const synopsis = load.state === "ok" ? load.synopsis : ep.synopsis;
+    const synopsis = stripSourceCredit(load.state === "ok" ? load.synopsis : ep.synopsis);
     const hasSynopsis = !!synopsis?.trim();
     const isLong = (synopsis?.length ?? 0) > 60;
     const title = (load.state === "ok" && load.title) || ep.title;
