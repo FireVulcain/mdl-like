@@ -457,7 +457,7 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
                     <aside className="w-full lg:w-52 xl:w-75 shrink-0 space-y-5 bg-box p-4 rounded-lg">
                         {/* Category */}
                         <div className="space-y-2">
-                            <h4 className="text-[13px] font-medium text-fg-dim">Category</h4>
+                            <h4 className="text-xs font-semibold text-fg-dim uppercase tracking-wider">Category</h4>
                             <div className="space-y-0.5">
                                 {(Object.entries(CATEGORY_CONFIG) as [Category, (typeof CATEGORY_CONFIG)[Category]][]).map(([cat, config]) => (
                                     <Link
@@ -478,7 +478,7 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
 
                         {/* Country */}
                         <div className="space-y-1.5">
-                            <h4 className="text-[13px] font-medium text-fg-dim">Country</h4>
+                            <h4 className="text-xs font-semibold text-fg-dim uppercase tracking-wider">Country</h4>
                             <details className="group" open>
                                 <summary className="flex items-center justify-between px-3 py-2 rounded-lg text-sm cursor-pointer list-none select-none text-fg-soft hover:text-fg hover:bg-surface-2 transition-all">
                                     <span>{countryLabel}</span>
@@ -530,7 +530,7 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
 
                         {/* Sort */}
                         <div className="space-y-2">
-                            <h4 className="text-[13px] font-medium text-fg-dim">Sort by</h4>
+                            <h4 className="text-xs font-semibold text-fg-dim uppercase tracking-wider">Sort by</h4>
                             <div className="space-y-0.5">
                                 {MDL_SORT_OPTIONS.map((opt) => (
                                     <Link
@@ -554,7 +554,7 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
                         {/* Genre */}
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                                <h4 className="text-[13px] font-medium text-fg-dim">Genre</h4>
+                                <h4 className="text-xs font-semibold text-fg-dim uppercase tracking-wider">Genre</h4>
                                 {(selectedGenres.length > 0 || excludedGenres.length > 0) && (
                                     <Link
                                         href={buildUrl(baseParams, { genre: null, genre_exclude: null, page: "1" })}
@@ -620,7 +620,7 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
 
                         {/* Year range */}
                         <div className="space-y-1.5">
-                            <h4 className="text-[13px] font-medium text-fg-dim">Year</h4>
+                            <h4 className="text-xs font-semibold text-fg-dim uppercase tracking-wider">Year</h4>
                             <div className="flex gap-1.5 items-center">
                                 <ClosingDetails name="dramas-year" className="group flex-1">
                                     <summary className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer list-none select-none text-fg-soft hover:text-fg hover:bg-surface-2 transition-all border border-line-strong">

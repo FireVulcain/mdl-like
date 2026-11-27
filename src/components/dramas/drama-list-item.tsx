@@ -9,7 +9,6 @@ import { stripSourceCredit } from "@/lib/source-credit";
 // MDL scores out of 10 but draws five stars, so the bar is the score halved.
 // Two copies of the same row stacked, the filled one clipped to the fraction —
 // that keeps a 9.3 showing four and a half stars rather than rounding it away.
-// The filled stars in ink, not amber: a score is not a medal.
 function StarBar({ rating }: { rating: number }) {
     const filled = Math.max(0, Math.min(5, rating / 2));
     const stars = [0, 1, 2, 3, 4];
@@ -21,7 +20,7 @@ function StarBar({ rating }: { rating: number }) {
                 ))}
             </span>
             <span
-                className="absolute inset-0 flex gap-0.5 overflow-hidden text-fg-muted"
+                className="absolute inset-0 flex gap-0.5 overflow-hidden text-amber-400"
                 style={{ width: `${(filled / 5) * 100}%` }}
             >
                 {stars.map((i) => (
@@ -85,7 +84,7 @@ export function DramaListItem({
                         <div className="flex flex-wrap items-center gap-2">
                             <Link
                                 href={href}
-                                className="font-display text-base md:text-lg font-semibold text-fg transition-colors hover:text-fg-soft"
+                                className="font-display text-base md:text-lg font-semibold text-sky-300 transition-colors hover:text-sky-200"
                             >
                                 {media.title}
                             </Link>
