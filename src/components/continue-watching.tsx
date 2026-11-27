@@ -15,6 +15,45 @@ interface ContinueWatchingItem {
     totalEp: number;
     externalId: string;
     source: string;
+    /** From Plan to Watch, shown because nothing is in Watching */
+    planned?: boolean;
+    /** Aired episodes past the progress; null when the schedule is unknown */
+    toWatch?: number | null;
+    nextEpisode?: { number: number; airDate: string; airDateTime: string | null } | null;
+}
+
+/**
+ * When the next episode airs, in the reader's own day: "today", "tomorrow",
+ * the weekday within the week, a date after. Null once it has passed — the
+ * schedule cache is read on the server's date, a few hours off the reader's.
+ */
+function airsWhen(ep: { airDate: string; airDateTime: string | null }): string | null {
+    const at = ep.airDateTime ? new Date(ep.airDateTime) : new Date(`${ep.airDate}T12:00:00`);
+    const day = new Date(at);
+    day.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((day.getTime() - today.getTime()) / 86_400_000);
+    if (days < 0) return null;
+    if (days === 0) return "today";
+    if (days === 1) return "tomorrow";
+    if (days < 7) return day.toLocaleDateString("en-US", { weekday: "long" });
+    return day.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/**
+ * What is waiting for the show, under its progress: the aired episodes not
+ * yet watched and the next one — "2 episodes to watch · Ep 3 Thursday",
+ * "Caught up · Ep 7 tomorrow". The banner used to stop at the progress, which
+ * says where the reader is and nothing of what the schedule holds.
+ */
+function waiting(show: ContinueWatchingItem): string | null {
+    const when = show.nextEpisode ? airsWhen(show.nextEpisode) : null;
+    const next = show.nextEpisode && when ? `Ep ${show.nextEpisode.number} ${when}` : null;
+    if (show.planned) return next ? `In your Plan to Watch · ${next}` : "In your Plan to Watch";
+    const toWatch = show.toWatch ?? 0;
+    if (toWatch > 0) return [`${toWatch} episode${toWatch > 1 ? "s" : ""} to watch`, next].filter(Boolean).join(" · ");
+    return next ? `Caught up · ${next}` : null;
 }
 
 interface ContinueWatchingProps {
@@ -54,7 +93,9 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
 
     return (
         <section
-            className="relative h-[90vh] min-h-125 -mt-24 w-full overflow-hidden"
+            // Two thirds of the screen, not nine tenths: at 90vh the banner was all
+            // a desktop showed of the home page, for one show
+            className="relative h-[68vh] min-h-110 -mt-24 w-full overflow-hidden"
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
         >
@@ -142,6 +183,10 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
                                             {remaining > 0 && ` · ${remaining} left`}
                                         </>
                                     )}
+                                </p>
+                                {/* Worked out in the reader's day, which the server does not know */}
+                                <p className="text-sm text-fg-soft empty:hidden" suppressHydrationWarning>
+                                    {waiting(selectedShow)}
                                 </p>
                             </div>
 

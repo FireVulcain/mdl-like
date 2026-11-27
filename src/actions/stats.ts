@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { type DashboardStats, EMPTY_STATS } from "@/types/stats";
 import { getCurrentUserId } from "@/lib/session";
+import { getCachedNextEpisodes } from "@/lib/next-episode-cache";
 import { ActivityAction } from "@/types/activity";
 
 type UserMediaItem = Awaited<ReturnType<typeof prisma.userMedia.findMany>>[number];
@@ -365,31 +366,68 @@ export async function getTopActors(): Promise<DashboardStats["topActors"]> {
         }));
 }
 
+/** Airing statuses under which a show still has episodes to come */
+const AIRING = ["Returning Series", "In Production"];
+
+/**
+ * The home page's banner: the shows being watched, most recently watched
+ * first, each with what is waiting for it — the next episode from the
+ * schedule cache, and how many have aired past the reader's progress. With
+ * nothing in Watching, the banner does not go blank: it shows the Plan to
+ * Watch shows already on air (an episode out, the next one scheduled) or
+ * premiering this month,
+ * soonest next episode first (`planned: true`).
+ */
 export async function getContinueWatching() {
     const userId = await getCurrentUserId();
-    const items = await prisma.userMedia.findMany({
-        where: {
-            userId,
-            mediaType: "TV",
-            status: "Watching",
-        },
-        orderBy: [
-            { lastWatchedAt: { sort: "desc", nulls: "last" } },
-            { updatedAt: "desc" },
-        ],
+    const watching = await prisma.userMedia.findMany({
+        where: { userId, mediaType: "TV", status: "Watching" },
+        orderBy: [{ lastWatchedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
         take: 6,
     });
+    const planned = watching.length
+        ? []
+        : await prisma.userMedia.findMany({
+              where: { userId, mediaType: "TV", status: "Plan to Watch", airingStatus: { in: AIRING } },
+              take: 30,
+          });
+    const items = watching.length ? watching : planned;
 
-    return items.map((item) => ({
-        id: item.id,
-        title: item.title,
-        poster: item.poster || "",
-        backdrop: item.backdrop?.replace("/t/p/w1280/", "/t/p/original/") ?? null,
-        progress: item.progress,
-        totalEp: item.totalEp || 1,
-        externalId: item.externalId,
-        source: item.source,
-    }));
+    // The schedule cache keys TMDB shows by id and season; MDL-only entries are not in it
+    const next = await getCachedNextEpisodes(
+        items.filter((i) => i.source === "TMDB" && i.airingStatus && AIRING.includes(i.airingStatus)).map((i) => ({ mediaId: i.externalId, seasonNumber: i.season })),
+    );
+
+    const rows = items.map((item) => {
+        const ep = next.get(`${item.externalId}-${item.season}`) ?? null;
+        const totalEp = item.totalEp || 1;
+        // Aired so far: everything before the next episode, or the whole season once none is scheduled
+        const aired = ep ? ep.episodeNumber - 1 : item.airingStatus && AIRING.includes(item.airingStatus) ? null : totalEp;
+        return {
+            id: item.id,
+            title: item.title,
+            poster: item.poster || "",
+            backdrop: item.backdrop?.replace("/t/p/w1280/", "/t/p/original/") ?? null,
+            progress: item.progress,
+            totalEp,
+            externalId: item.externalId,
+            source: item.source,
+            planned: !watching.length,
+            /** Aired episodes past the reader's progress; null when the schedule is not known */
+            toWatch: aired == null ? null : Math.max(0, aired - item.progress),
+            nextEpisode: ep ? { number: ep.episodeNumber, airDate: ep.airDate, airDateTime: ep.airDateTime } : null,
+        };
+    });
+    // Planned shows: those already on air — an episode out and the next one
+    // coming — and those premiering this calendar month, soonest first. A
+    // premiere next month or later is not something to open the home page on.
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    return watching.length
+        ? rows
+        : rows
+              .filter((r) => r.nextEpisode && (r.nextEpisode.number > 1 || r.nextEpisode.airDate.slice(0, 7) === thisMonth))
+              .sort((a, b) => (a.nextEpisode!.airDateTime ?? a.nextEpisode!.airDate).localeCompare(b.nextEpisode!.airDateTime ?? b.nextEpisode!.airDate))
+              .slice(0, 6);
 }
 
 export async function backfillGenres() {
