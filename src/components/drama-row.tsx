@@ -163,7 +163,6 @@ export async function DramaRow({
     linkedBySlug,
     watchlistIds,
     accentClass,
-    accentText = "text-sky-400",
     label,
     seeMoreHref,
     variant,
@@ -175,6 +174,7 @@ export async function DramaRow({
     linkedBySlug: LinkedMap;
     watchlistIds: Set<string>;
     accentClass: string;
+    /** No longer drawn: the kicker is in ink */
     accentText?: string;
     label: string;
     seeMoreHref: string;
@@ -241,7 +241,8 @@ export async function DramaRow({
                     <SpotlightRow
                         items={spotlightItems}
                         kicker={leadKicker ?? `#1 ${label}`}
-                        kickerClass={accentText}
+                        // The kicker in ink, not the row's colour: "Most Anticipated" was amber
+                        kickerClass="text-fg-muted"
                     />
                 ) : (
                     /* No horizontal padding here: the ScrollArea's -mx/px pair above
