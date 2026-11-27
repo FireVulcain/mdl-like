@@ -9,6 +9,7 @@ import { Toaster } from "sonner";
 import { SyncNotification } from "@/components/sync-notification";
 import { CommandPalette } from "@/components/command-palette";
 import { ScrollToTop } from "@/components/scroll-to-top";
+import { NavigationTracker } from "@/components/back-link";
 import { PageBackground } from "@/components/page-background";
 import { Suspense } from "react";
 import { getNotificationPreferences, getMdlProfileUrl, getShortcutPreferences, getThemePreference, getViewPreferences, getSearchView } from "@/actions/preferences";
@@ -77,6 +78,7 @@ export default async function RootLayout({
           <Suspense fallback={null}>
             <ScrollToTop />
           </Suspense>
+          <NavigationTracker />
           <div className="relative flex min-h-screen flex-col">
             {isAuthenticated && <SiteHeader userId={userId} mdlProfileUrl={mdlProfileUrl} paletteShortcut={shortcuts[0] ?? null} />}
             {isAuthenticated && <CommandPalette shortcuts={shortcuts} />}

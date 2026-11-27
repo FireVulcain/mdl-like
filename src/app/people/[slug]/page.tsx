@@ -20,6 +20,7 @@ import { BiographyExpander } from "@/components/media/biography-expander";
 import { StickySidebar } from "@/components/media/sticky-sidebar";
 import type { Metadata } from "next";
 import { mdlPersonMetadata } from "@/lib/page-metadata";
+import { BackLink } from "@/components/back-link";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
     return mdlPersonMetadata((await params).slug);
@@ -330,10 +331,10 @@ export default async function MdlPersonPage({ params }: { params: Promise<{ slug
     return (
         <div className="min-h-screen bg-linear-to-b ">
             <div className="container py-8 space-y-8 m-auto px-4 md:px-6">
-                <Link href="/" className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">
+                <BackLink className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">
                     <ArrowLeft className="mr-2 h-4 w-4" />
-                    Back to Home
-                </Link>
+                    Back
+                </BackLink>
 
                 <div className="md:grid md:gap-8 md:grid-cols-[280px_1fr]">
                     {/* Mobile header: compact photo + name */}

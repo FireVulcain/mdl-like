@@ -11,6 +11,7 @@ import { getPersonData, getMdlRatingsForTmdbIds } from "@/actions/person";
 import { getWatchlistExternalIds } from "@/actions/user-media";
 import { StickySidebar } from "@/components/media/sticky-sidebar";
 import { BiographyExpander } from "@/components/media/biography-expander";
+import { BackLink } from "@/components/back-link";
 
 function getGenderLabel(gender: number): string {
     switch (gender) {
@@ -151,10 +152,10 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
             <div className="container py-8 space-y-8 m-auto px-4 md:px-6">
                 {/* Header */}
                 <div className="space-y-4">
-                    <Link href="/" className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">
+                    <BackLink className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to Home
-                    </Link>
+                        Back
+                    </BackLink>
                 </div>
 
                 {/* Profile Section */}

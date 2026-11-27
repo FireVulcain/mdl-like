@@ -11,6 +11,7 @@ import { getWatchlistSeasonKeys, getWatchlistPosters } from "@/actions/user-medi
 import { PairPendingHint, PersonPicker, type PickedPerson } from "@/components/people/person-picker";
 import { TogetherSuggestions } from "@/components/people/together-suggestions";
 import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
 
 type Params = Promise<{ a?: string; b?: string }>;
 
@@ -310,10 +311,10 @@ export default async function TogetherPage({ searchParams }: { searchParams: Par
 
     return (
         <div className="container py-8 space-y-8 m-auto px-4 md:px-6 max-w-4xl">
-            <Link href="/" className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">
+            <BackLink className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to Home
-            </Link>
+                Back
+            </BackLink>
 
             <div>
                 <h1 className="font-display text-3xl font-bold tracking-tight text-fg">Together</h1>
