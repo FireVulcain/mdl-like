@@ -166,7 +166,7 @@ export function TagSearchFilter({
     return (
         <div className="space-y-2" ref={containerRef}>
             <div className="flex items-center justify-between">
-                <h4 className="text-[11px] font-semibold text-fg-dim uppercase tracking-wider">Themes / Tags</h4>
+                <h4 className="text-[13px] font-medium text-fg-dim">Themes / Tags</h4>
                 {hasActive && (
                     <button onClick={clearAll} className="text-[11px] text-fg-dim hover:text-fg-soft transition-colors cursor-pointer">
                         Clear

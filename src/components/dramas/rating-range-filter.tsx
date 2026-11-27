@@ -68,7 +68,7 @@ export function RatingRangeFilter({
     return (
         <div className="space-y-3">
             <div className="flex items-baseline justify-between">
-                <h4 className="text-xs font-semibold text-fg-dim uppercase tracking-wider">Rating</h4>
+                <h4 className="text-[13px] font-medium text-fg-dim">Rating</h4>
                 <span className={`text-xs tabular-nums ${isDefault ? "text-fg-faint" : "text-fg"}`}>
                     {isDefault ? "Any" : `${min.toFixed(1)} – ${max.toFixed(1)}`}
                 </span>
