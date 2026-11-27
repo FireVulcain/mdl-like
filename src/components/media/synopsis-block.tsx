@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { stripSourceCredit } from "@/lib/source-credit";
 
-const COLLAPSE_THRESHOLD = 300; // characters, or more than 4 newlines
+// A first guess, for the server's render: more characters than five lines hold, or more than four newlines
+const COLLAPSE_THRESHOLD = 300;
 
 interface Props {
     text: string;
@@ -15,19 +16,30 @@ interface Props {
 export function SynopsisBlock({ text: raw, heading = true }: Props) {
     const text = stripSourceCredit(raw);
     const [expanded, setExpanded] = useState(false);
-    const isLong = text.length > COLLAPSE_THRESHOLD || text.split("\n").length > 4;
+    // Whether the five clamped lines hide anything, measured once the text is
+    // laid out and again when its width changes. Counting characters offered
+    // "Read more" over a synopsis that already showed in full — 380 characters
+    // fit five lines on a wide screen — and the button opened nothing.
+    const [isLong, setIsLong] = useState(() => text.length > COLLAPSE_THRESHOLD || text.split("\n").length > 4);
+    const ref = useRef<HTMLParagraphElement>(null);
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const ro = new ResizeObserver(() => {
+            // Expanded, the clamp is off and there is nothing to measure: keep the button
+            if (el.classList.contains("line-clamp-5")) setIsLong(el.scrollHeight > el.clientHeight + 1);
+        });
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [text]);
 
     return (
         <div className="prose prose-invert max-w-none">
             {heading && <h3 className="font-display text-lg font-semibold mb-2">Synopsis</h3>}
-            <p
-                className={`leading-relaxed text-muted-foreground whitespace-pre-line ${
-                    !expanded && isLong ? "line-clamp-5" : ""
-                }`}
-            >
+            <p ref={ref} className={`leading-relaxed text-muted-foreground whitespace-pre-line ${!expanded ? "line-clamp-5" : ""}`}>
                 {text}
             </p>
-            {isLong && (
+            {(isLong || expanded) && (
                 // Text, not a filled capsule. Every other expander on this page —
                 // the episode synopses, the reviews, the comments — is already a
                 // plain coloured toggle; this one was the odd button out.
