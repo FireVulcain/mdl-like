@@ -62,7 +62,10 @@ function SpotlightLead({
         // a sibling covering the whole box, the content sits above it but lets
         // clicks fall through, and anything that needs its own destination takes
         // its events back. No z-index involved: paint order already does it.
-        <div className="group relative shrink-0 w-85 sm:w-100 md:w-140 lg:w-160 mr-2 md:mr-4 whitespace-normal">
+        // On a phone the card is never wider than the row's window: at a fixed
+        // 340px it ran 15px past the scroll viewport (325px on a 375px screen),
+        // and the title lost its last letters under the edge ("When Life Give").
+        <div className="group relative shrink-0 w-[min(21.25rem,calc(100vw-3.25rem))] sm:w-100 md:w-140 lg:w-160 mr-2 md:mr-4 whitespace-normal">
             <Link href={item.href} aria-label={item.title} className="absolute inset-0" />
             <div className="relative flex items-center gap-4 md:gap-5 pointer-events-none">
                 <div className="relative h-64 sm:h-72 md:h-80 aspect-2/3 rounded-lg overflow-hidden shrink-0 bg-surface-2">
