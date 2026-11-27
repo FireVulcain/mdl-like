@@ -40,22 +40,49 @@ function mdlGroups(cast: MdlCast): GalleryGroup[] {
     ];
 }
 
+/** The sections of MDL's cast page that are roles, in the order they are read; every other section is a job on the crew */
+const ROLE_ORDER = ["Main Role", "Support Role", "Guest Role", "Cameo Role", "Cameo", "Voice Actor", "Unknown"];
+
 /**
- * Every section of MDL's cast page, in MDL's order: the crew (director,
- * screenwriter, composer…) first, then the roles. The cache keeps the four
+ * Every section of MDL's cast page: the roles first, then the crew. The
+ * scraper hands the sections over alphabetically, so the page opened on
+ * "Associate Producer", "Chief Producer", "Director"… and reached the main
+ * roles after seven headings of one name each. The crew is one section,
+ * each person once with their jobs under the name. The cache keeps the four
  * role groups only, so the crew comes from a live read.
  */
 function liveGroups(casts: KuryanaCastResult["data"]["casts"]): GalleryGroup[] {
-    return Object.entries(casts).map(([key, members]) => ({
-        label: ROLE_LABELS[key] ?? key,
-        people: (members ?? []).map((m, i) => ({
-            key: `${m.slug}-${i}`,
-            name: m.name,
-            character: m.role && m.role.name !== "Unknown" ? m.role.name : "",
-            image: m.profile_image || null,
-            href: mdlPersonHref(m.slug),
-        })),
-    }));
+    const entries = Object.entries(casts);
+    const roles = entries
+        .filter(([key]) => ROLE_ORDER.includes(key))
+        .sort(([a], [b]) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b))
+        .map(([key, members]) => ({
+            label: ROLE_LABELS[key] ?? key,
+            people: (members ?? []).map((m, i) => ({
+                key: `${m.slug}-${i}`,
+                name: m.name,
+                character: m.role && m.role.name !== "Unknown" ? m.role.name : "",
+                image: m.profile_image || null,
+                href: mdlPersonHref(m.slug),
+            })),
+        }));
+    const crew = new Map<string, { name: string; jobs: string[]; image: string | null }>();
+    for (const [job, members] of entries.filter(([key]) => !ROLE_ORDER.includes(key))) {
+        for (const m of members ?? []) {
+            const person = crew.get(m.slug) ?? { name: m.name, jobs: [], image: m.profile_image || null };
+            if (!person.jobs.includes(job)) person.jobs.push(job);
+            crew.set(m.slug, person);
+        }
+    }
+    // The director and the writer lead the crew, the names a reader looks for; the rest keep MDL's order
+    const lead = (jobs: string[]) => Math.min(...jobs.map((j) => (j === "Director" ? 0 : j === "Screenwriter" ? 1 : 2)));
+    const crewGroup = {
+        label: "Crew",
+        people: [...crew]
+            .sort(([, a], [, b]) => lead(a.jobs) - lead(b.jobs))
+            .map(([slug, p]) => ({ key: slug, name: p.name, character: p.jobs.join(", "), image: p.image, href: mdlPersonHref(slug) })),
+    };
+    return [...roles, crewGroup];
 }
 
 export default async function CastPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ season?: string }> }) {
