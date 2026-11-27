@@ -140,7 +140,8 @@ export default async function EpisodePage({
                     )}
                     <div className="space-y-3 min-w-0 flex-1">
                         <p className="text-sm text-fg-muted">
-                            {d.title} · Episode {epNum}
+                            {/* MDL titles its episode pages "<show> Episode 24": the number is said once */}
+                            {d.title.replace(new RegExp(`\\s*Episode\\s+${epNum}\\s*$`, "i"), "")} · Episode {epNum}
                             {totalEpisodes > 0 && <span className="text-fg-faint"> / {totalEpisodes}</span>}
                         </p>
                         <h1 className="font-display text-3xl md:text-4xl font-black tracking-tight text-fg leading-tight">
