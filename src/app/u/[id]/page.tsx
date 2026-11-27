@@ -18,12 +18,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export const dynamic = "force-dynamic";
 
+// In hours, as the stats page and the watchlist header write it: the same
+// total read "2,602h" there and "108d 12h" here
 function formatWatchTime(minutes: number): string {
     if (minutes < 60) return `${minutes}m`;
-    const h = Math.floor(minutes / 60);
-    if (h < 24) return `${h}h`;
-    const d = Math.floor(h / 24);
-    return `${d}d ${h % 24}h`;
+    return `${Math.floor(minutes / 60).toLocaleString("en-US")}h`;
 }
 
 export default async function PublicProfilePage({ params }: { params: Promise<{ id: string }> }) {

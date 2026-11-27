@@ -23,7 +23,7 @@ export function WatchlistStats({ stats }: WatchlistStatsProps) {
     const avgScore = stats.avgScore != null ? stats.avgScore.toFixed(1) : "—";
 
     const figures = [
-        { value: `${watchTimeHours}h`, label: "Watched" },
+        { value: `${watchTimeHours.toLocaleString("en-US")}h`, label: "Watched" },
         { value: `${Math.round(stats.completionRate)}%`, label: "Completion" },
         { value: avgScore, label: "Avg Score" },
     ];

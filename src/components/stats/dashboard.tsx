@@ -180,7 +180,8 @@ export function StatsDashboard({ stats, continueWatching = [] }: StatsDashboardP
             <aside className="space-y-3.5">
                 <div className="grid grid-cols-2 gap-4 rounded-lg bg-box p-4">
                     {([
-                        { label: "titles", value: <Counter value={stats.totalMovies + stats.totalTV} />, sub: `${stats.totalMovies} movies, ${stats.totalTV} series` },
+                        // "seen": Plan to Watch is not counted, which is why this is lower than the watchlist's total
+                        { label: "titles seen", value: <Counter value={stats.totalMovies + stats.totalTV} />, sub: `${stats.totalMovies} movies, ${stats.totalTV} series` },
                         { label: "watched", value: <Counter value={watchTimeHours} suffix="h" />, sub: `about ${(stats.watchTimeMinutes / (60 * 24)).toFixed(1)} days` },
                         {
                             label: "average",
