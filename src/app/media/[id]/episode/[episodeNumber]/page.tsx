@@ -8,6 +8,8 @@ import { EpisodeReviewCard } from "@/components/media/episode-review-card";
 import type { Metadata } from "next";
 import { mediaMetadata } from "@/lib/page-metadata";
 import { stripSourceCredit } from "@/lib/source-credit";
+import { EpisodeMoments } from "@/components/media/episode-moments";
+import { Suspense } from "react";
 
 export async function generateMetadata({
     params,
@@ -154,6 +156,11 @@ export default async function EpisodePage({
                         )}
                     </div>
                 </div>
+
+                {/* What the relationship chart dates in this episode; nothing when there is no dated chart */}
+                <Suspense fallback={null}>
+                    <EpisodeMoments id={id} mdlSlug={mdlSlug} episode={epNum} />
+                </Suspense>
 
                 <div className="h-px bg-linear-to-r from-transparent via-line-strong to-transparent" />
 
