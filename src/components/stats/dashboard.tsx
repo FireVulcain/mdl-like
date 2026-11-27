@@ -435,9 +435,11 @@ export function StatsDashboard({ stats, continueWatching = [] }: StatsDashboardP
                                 ))}
                             </div>
                             <div className="flex gap-1 mt-1.5">
-                                {recentYears.map(({ year }) => (
-                                    <span key={year} className="flex-1 text-center text-[10px] text-fg-dim tabular-nums">
-                                        {String(year).slice(2)}
+                                {/* The two ends in full, the rest as ’12: "11 12 13" alone read as counts,
+                                    and sixteen full years do not fit the columns */}
+                                {recentYears.map(({ year }, i) => (
+                                    <span key={year} className="flex-1 text-center text-[10px] text-fg-dim tabular-nums whitespace-nowrap">
+                                        {i === 0 || i === recentYears.length - 1 ? year : `’${String(year).slice(2)}`}
                                     </span>
                                 ))}
                             </div>
