@@ -252,6 +252,12 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
     const [mdlRefreshStatuses, setMdlRefreshStatuses] = useState<string[]>([]);
     const [mdlRefreshSelectedIds, setMdlRefreshSelectedIds] = useState<Set<string>>(new Set());
     const [mdlRefreshSearch, setMdlRefreshSearch] = useState("");
+    // Export: the same status / checklist pattern as the MDL refresh, plus the format
+    const [showExportModal, setShowExportModal] = useState(false);
+    const [exportStatuses, setExportStatuses] = useState<string[]>([]);
+    const [exportSelectedIds, setExportSelectedIds] = useState<Set<string>>(new Set());
+    const [exportSearch, setExportSearch] = useState("");
+    const [exportFormat, setExportFormat] = useState<"csv" | "json">("csv");
     const [showMobileStatusFilter, setShowMobileStatusFilter] = useState(false);
     const [showWhatsNext, setShowWhatsNext] = useState(false);
     const [recPayload, setRecPayload] = useState<RecommendationsPayload | null>(null);
@@ -867,6 +873,39 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
         });
     };
 
+    const applyExportStatuses = (statuses: string[]) => {
+        setExportStatuses(statuses);
+        const matching = statuses.length ? items.filter((i) => statuses.includes(i.status)) : items;
+        setExportSelectedIds(new Set(matching.map((i) => i.id)));
+        setExportSearch("");
+    };
+    const exportStatusMatchingItems = useMemo(() => (exportStatuses.length ? items.filter((i) => exportStatuses.includes(i.status)) : items), [items, exportStatuses]);
+    const exportChecklistItems = useMemo(() => {
+        const q = exportSearch.trim().toLowerCase();
+        return q ? exportStatusMatchingItems.filter((i) => (i.title ?? "").toLowerCase().includes(q)) : exportStatusMatchingItems;
+    }, [exportStatusMatchingItems, exportSearch]);
+    const toggleExportItem = (id: string) =>
+        setExportSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    const allExportChecklistSelected = exportChecklistItems.length > 0 && exportChecklistItems.every((i) => exportSelectedIds.has(i.id));
+    const toggleAllExportChecklist = () =>
+        setExportSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (allExportChecklistSelected) exportChecklistItems.forEach((i) => next.delete(i.id));
+            else exportChecklistItems.forEach((i) => next.add(i.id));
+            return next;
+        });
+    const runExport = () => {
+        const list = items.filter((i) => exportSelectedIds.has(i.id));
+        if (exportFormat === "csv") exportCSV(list);
+        else exportJSON(list);
+        setShowExportModal(false);
+    };
+
     // Episode-cache clear modal — same status/checklist pattern; only TMDB TV
     // shows are listed since only those have next-episode cache entries
     const epCacheEligible = (list: WatchlistItem[]) => list.filter((i) => i.mediaType === "TV" && i.source === "TMDB");
@@ -921,10 +960,10 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
         URL.revokeObjectURL(url);
     };
 
-    const exportCSV = () => {
+    const exportCSV = (list: WatchlistItem[]) => {
         const headers = ["Title", "Type", "Status", "Season", "Progress", "Total Episodes", "Score", "MDL Rating", "Country", "Year", "Genres", "Notes", "Airing Status"];
         const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-        const rows = filteredItems.map((item) => [
+        const rows = list.map((item) => [
             item.title,
             item.mediaType,
             item.status,
@@ -943,8 +982,8 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
         downloadFile(csv, "watchlist.csv", "text/csv;charset=utf-8;");
     };
 
-    const exportJSON = () => {
-        const data = filteredItems.map((item) => ({
+    const exportJSON = (list: WatchlistItem[]) => {
+        const data = list.map((item) => ({
             title: item.title,
             type: item.mediaType,
             status: item.status,
@@ -1457,18 +1496,11 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                                         </button>
                                         <div className="my-1 border-t border-line-soft" />
                                         <button
-                                            onClick={() => { setShowActionsMenu(false); exportCSV(); }}
+                                            onClick={() => { setShowActionsMenu(false); applyExportStatuses([]); setShowExportModal(true); }}
                                             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-fg-muted hover:bg-surface-2 hover:text-fg transition-all cursor-pointer"
                                         >
                                             <Download className="h-4 w-4" />
-                                            Export as CSV
-                                        </button>
-                                        <button
-                                            onClick={() => { setShowActionsMenu(false); exportJSON(); }}
-                                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-fg-muted hover:bg-surface-2 hover:text-fg transition-all cursor-pointer"
-                                        >
-                                            <Download className="h-4 w-4" />
-                                            Export as JSON
+                                            Export…
                                         </button>
                                         <button
                                             onClick={() => { setShowActionsMenu(false); importFileRef.current?.click(); }}
@@ -2039,6 +2071,136 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                                 className="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
                             >
                                 Start Refresh
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {!readOnly && (
+                <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
+                    <DialogContent className="sm:max-w-md bg-panel border-line-strong">
+                        <DialogHeader>
+                            <DialogTitle className="text-fg">Export watchlist</DialogTitle>
+                            <DialogDescription className="text-fg-muted">
+                                Pick the statuses to export, untick any title to leave out, and choose the format.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="flex flex-wrap gap-2 py-2">
+                            <button
+                                onClick={() => applyExportStatuses([])}
+                                className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
+                                    exportStatuses.length === 0
+                                        ? "bg-surface-4 text-fg"
+                                        : "bg-surface-2 text-fg-muted hover:bg-surface-4 hover:text-fg"
+                                }`}
+                            >
+                                All media
+                            </button>
+                            {allStatuses.map((status) => {
+                                const cfg = statusConfig[status as keyof typeof statusConfig];
+                                const Icon = cfg.icon;
+                                const isSelected = exportStatuses.includes(status);
+                                return (
+                                    <button
+                                        key={status}
+                                        onClick={() =>
+                                            applyExportStatuses(
+                                                exportStatuses.includes(status)
+                                                    ? exportStatuses.filter((s) => s !== status)
+                                                    : [...exportStatuses, status]
+                                            )
+                                        }
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
+                                            isSelected
+                                                ? `bg-surface-4 ${cfg.color}`
+                                                : "bg-surface-2 text-fg-muted hover:bg-surface-4 hover:text-fg"
+                                        }`}
+                                    >
+                                        <Icon className="h-3.5 w-3.5" />
+                                        {status}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-dim" />
+                                <input
+                                    type="text"
+                                    value={exportSearch}
+                                    onChange={(e) => setExportSearch(e.target.value)}
+                                    placeholder="Filter titles..."
+                                    className="w-full pl-8 pr-2 py-1.5 rounded-lg bg-surface-2 border border-line-strong text-sm text-fg placeholder:text-fg-dim focus:outline-none focus:border-line-strong"
+                                />
+                            </div>
+                            <button
+                                onClick={toggleAllExportChecklist}
+                                disabled={exportChecklistItems.length === 0}
+                                className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-2 text-fg-muted hover:bg-surface-4 hover:text-fg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {allExportChecklistSelected ? "Deselect all" : "Select all"}
+                            </button>
+                        </div>
+                        <div className="max-h-64 overflow-y-auto rounded-lg border border-line-strong divide-y divide-line-soft">
+                            {exportChecklistItems.length === 0 && (
+                                <div className="text-sm text-fg-dim px-3 py-4 text-center">No matching titles</div>
+                            )}
+                            {exportChecklistItems.map((item) => {
+                                const cfg = statusConfig[item.status as keyof typeof statusConfig];
+                                return (
+                                    <label
+                                        key={item.id}
+                                        className="flex items-center gap-2.5 px-3 py-2 hover:bg-surface-2 transition-colors cursor-pointer"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={exportSelectedIds.has(item.id)}
+                                            onChange={() => toggleExportItem(item.id)}
+                                            className="h-4 w-4 rounded accent-blue-500 shrink-0 cursor-pointer"
+                                        />
+                                        {item.poster ? (
+                                            <Image unoptimized src={listThumbUrl(item.poster)!} alt="" width={28} height={40} className="w-7 h-10 object-cover rounded shrink-0" />
+                                        ) : (
+                                            <div className="w-7 h-10 rounded bg-surface-4 shrink-0" />
+                                        )}
+                                        <span className="flex-1 min-w-0 truncate text-sm text-fg-soft">{item.title}</span>
+                                        <span className={`text-xs shrink-0 ${cfg?.color ?? "text-fg-dim"}`}>{item.status}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <div className="text-xs text-fg-dim">
+                            {exportSelectedIds.size} of {exportStatusMatchingItems.length} selected
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs text-fg-dim">Format</span>
+                            <div className="inline-flex rounded-lg bg-surface-2 p-0.5">
+                                {(["csv", "json"] as const).map((fmt) => (
+                                    <button
+                                        key={fmt}
+                                        onClick={() => setExportFormat(fmt)}
+                                        className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${exportFormat === fmt ? "bg-surface-4 text-fg" : "text-fg-muted hover:text-fg"}`}
+                                    >
+                                        {fmt.toUpperCase()}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <DialogFooter className="gap-2 sm:gap-2">
+                            <Button
+                                variant="ghost"
+                                onClick={() => setShowExportModal(false)}
+                                className="cursor-pointer text-fg-muted hover:text-fg hover:bg-surface-4"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                onClick={runExport}
+                                disabled={exportSelectedIds.size === 0}
+                                className="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white"
+                            >
+                                Export {exportSelectedIds.size} title{exportSelectedIds.size === 1 ? "" : "s"}
                             </Button>
                         </DialogFooter>
                     </DialogContent>
