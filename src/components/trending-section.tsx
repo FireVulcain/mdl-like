@@ -4,7 +4,8 @@ import { motion } from "framer-motion";
 import { UnifiedMedia } from "@/services/media.service";
 import { MediaCard } from "@/components/media-card";
 import { HomeSectionHeader } from "@/components/home-section-header";
-import { Bookmark } from "lucide-react";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 
 /**
  * Trending reads as a chart, because ranking is the whole point of it and no
@@ -16,10 +17,10 @@ import { Bookmark } from "lucide-react";
  * enough to look broken. Posters are authored to be read whole at this size,
  * so the section is posters throughout and the framing problem disappears.
  */
-export function TrendingSection({ items, watchlistIds = [] }: { items: UnifiedMedia[]; watchlistIds?: string[] }) {
+export function TrendingSection({ items, watchlistMarks = [] }: { items: UnifiedMedia[]; watchlistMarks?: [string, WatchMark][] }) {
     if (!items || items.length === 0) return null;
 
-    const inWatchlist = new Set(watchlistIds);
+    const marks = new Map(watchlistMarks);
     // TMDB returns 20 per page, but getTrending drops person entries, so the
     // count can land under 20 without warning — hence no number in the subtitle.
     const ranked = items.slice(0, 20);
@@ -60,12 +61,9 @@ export function TrendingSection({ items, watchlistIds = [] }: { items: UnifiedMe
                                     >
                                         {i + 1}
                                     </span>
-                                    {inWatchlist.has(media.externalId) && (
-                                        <div className="absolute bottom-2 right-2">
-                                            <span className="flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/90 backdrop-blur-sm">
-                                                <Bookmark className="h-3.5 w-3.5 text-fg fill-current" />
-                                            </span>
-                                        </div>
+                                    {/* Bottom right here: the rank holds the left corner */}
+                                    {marks.has(media.externalId) && (
+                                        <WatchlistMark mark={marks.get(media.externalId)!} className="absolute bottom-2 right-2" />
                                     )}
                                 </>
                             }

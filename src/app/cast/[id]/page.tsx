@@ -4,11 +4,13 @@ import { TMDB_CONFIG } from "@/lib/tmdb";
 import Image from "next/image";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
-import { ArrowLeft, Star, Bookmark } from "lucide-react";
+import { ArrowLeft, Star } from "lucide-react";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { Badge } from "@/components/ui/badge";
 import type { TMDBPerson, TMDBPersonCredits } from "@/lib/tmdb";
 import { getPersonData, getMdlRatingsForTmdbIds } from "@/actions/person";
-import { getWatchlistExternalIds } from "@/actions/user-media";
+import { getWatchlistMarks } from "@/actions/user-media";
 import { StickySidebar } from "@/components/media/sticky-sidebar";
 import { BiographyExpander } from "@/components/media/biography-expander";
 import { BackLink } from "@/components/back-link";
@@ -52,7 +54,7 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
     const { id } = use(params);
     const [person, setPerson] = useState<TMDBPerson | null>(null);
     const [credits, setCredits] = useState<TMDBPersonCredits | null>(null);
-    const [watchlistIds, setWatchlistIds] = useState<Set<string>>(new Set());
+    const [watchMarks, setWatchMarks] = useState<Map<string, WatchMark>>(new Map());
     const [mdlRatings, setMdlRatings] = useState<Record<string, number>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
@@ -64,10 +66,10 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
     useEffect(() => {
         async function fetchData() {
             try {
-                const [data, watchlistExternalIds] = await Promise.all([getPersonData(id), getWatchlistExternalIds()]);
+                const [data, watchlistMarks] = await Promise.all([getPersonData(id), getWatchlistMarks()]);
                 setPerson(data.person);
                 setCredits(data.credits);
-                setWatchlistIds(new Set(watchlistExternalIds));
+                setWatchMarks(new Map(watchlistMarks));
                 // Batch-fetch MDL ratings for all credits
                 if (data.credits?.cast) {
                     const tmdbIds = [...new Set(data.credits.cast.map((c) => String(c.id)))];
@@ -326,7 +328,7 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                                         <CreditCard
                                             key={`series-${credit.id}-${credit.character}`}
                                             credit={credit}
-                                            inWatchlist={watchlistIds.has(String(credit.id))}
+                                            mark={watchMarks.get(String(credit.id))}
                                             mdlRating={mdlRatings[String(credit.id)]}
                                         />
                                     ))}
@@ -348,7 +350,7 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                                         <CreditCard
                                             key={`movie-${credit.id}-${credit.character}`}
                                             credit={credit}
-                                            inWatchlist={watchlistIds.has(String(credit.id))}
+                                            mark={watchMarks.get(String(credit.id))}
                                             mdlRating={mdlRatings[String(credit.id)]}
                                         />
                                     ))}
@@ -370,7 +372,7 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                                         <CreditCard
                                             key={`tv-${credit.id}-${credit.character}`}
                                             credit={credit}
-                                            inWatchlist={watchlistIds.has(String(credit.id))}
+                                            mark={watchMarks.get(String(credit.id))}
                                         />
                                     ))}
                                 </div>
@@ -401,11 +403,11 @@ interface CreditCardProps {
         episode_count?: number;
         origin_country?: string[];
     };
-    inWatchlist?: boolean;
+    mark?: WatchMark;
     mdlRating?: number;
 }
 
-function CreditCard({ credit, inWatchlist, mdlRating }: CreditCardProps) {
+function CreditCard({ credit, mark, mdlRating }: CreditCardProps) {
     const title = credit.title || credit.name || "Unknown";
     const year = (credit.release_date || credit.first_air_date || "").slice(0, 4);
     const mediaId = `tmdb-${credit.id}`;
@@ -469,14 +471,7 @@ function CreditCard({ credit, inWatchlist, mdlRating }: CreditCardProps) {
                         </div>
                     )}
 
-                    {/* Watchlist Badge */}
-                    {inWatchlist && (
-                        <div className="absolute left-2 bottom-2">
-                            <Badge variant="secondary" className="bg-emerald-500/90 text-xs text-white backdrop-blur-sm">
-                                <Bookmark className="h-3 w-3 fill-current" />
-                            </Badge>
-                        </div>
-                    )}
+                    {mark && <WatchlistMark mark={mark} className="absolute left-2 bottom-2" />}
 
                     {/* Episode Count for TV */}
                     {credit.episode_count && credit.episode_count > 0 && (

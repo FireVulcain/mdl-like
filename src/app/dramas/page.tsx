@@ -1,12 +1,13 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
-import { Bookmark, Check, X, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Check, X, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { MediaCard } from "@/components/media-card";
 import { LinkToTmdbButton } from "@/components/media/link-to-tmdb-button";
 import { mediaService, UnifiedMedia } from "@/services/media.service";
 import { prisma } from "@/lib/prisma";
-import { getWatchlistExternalIds } from "@/actions/user-media";
+import { getWatchlistMarks } from "@/actions/user-media";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { getExcludedTagsPreferences, getDisplayPreferences, getViewPreferences } from "@/actions/preferences";
 import { getNativeTitlesAndBackfill } from "@/lib/native-titles";
 import { RatingRangeFilter } from "@/components/dramas/rating-range-filter";
@@ -238,10 +239,10 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
 
     // Look up which MDL slugs are already linked to a TMDB entry + fetch watchlist in parallel
     let linkedBySlug = new Map<string, { tmdbExternalId: string; season?: number }>();
-    let watchlistIds = new Set<string>();
+    let watchMarks = new Map<string, WatchMark>();
     if (items.length > 0) {
         const slugs = items.map((m) => m.id.replace(/^mdl-/, ""));
-        const [linkedRows, seasonRows, aliasRows, watchlistExternalIds] = await Promise.all([
+        const [linkedRows, seasonRows, aliasRows, watchlistMarks] = await Promise.all([
             prisma.cachedMdlData.findMany({
                 where: { mdlSlug: { in: slugs } },
                 select: { mdlSlug: true, tmdbExternalId: true },
@@ -254,15 +255,22 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
                 where: { mdlSlug: { in: slugs } },
                 select: { mdlSlug: true, tmdbExternalId: true },
             }),
-            getWatchlistExternalIds(),
+            getWatchlistMarks(),
         ]);
         linkedBySlug = new Map([
             ...linkedRows.map((r) => [r.mdlSlug, { tmdbExternalId: r.tmdbExternalId }] as const),
             ...seasonRows.map((r) => [r.mdlSlug, { tmdbExternalId: r.tmdbExternalId, season: r.season }] as const),
             ...aliasRows.map((r) => [r.mdlSlug, { tmdbExternalId: r.tmdbExternalId }] as const),
         ]);
-        watchlistIds = new Set(watchlistExternalIds);
+        watchMarks = new Map(watchlistMarks);
     }
+    // A season's own entry speaks for that season only — tracked under TMDB, or
+    // under this MDL entry itself (see getWatchlistMarks)
+    const markFor = (slug: string, tmdbExternalId: string | undefined, season: number | undefined) => {
+        if (!tmdbExternalId) return undefined;
+        if (!season) return watchMarks.get(tmdbExternalId);
+        return watchMarks.get(`${tmdbExternalId}:${season}`) ?? watchMarks.get(slug);
+    };
 
     // Build base params for URL construction (only include active filters)
     const baseParams: Record<string, string> = { category, country, sort };
@@ -377,7 +385,7 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
                                             // is MDL's site-wide rank, which under a
                                             // filter counts in jumps and reads as noise.
                                             rank={(page - 1) * PAGE_SIZE + index + 1}
-                                            inWatchlist={!!tmdbExternalId && watchlistIds.has(tmdbExternalId)}
+                                            mark={markFor(slug, tmdbExternalId, entry?.season)}
                                             unlinkedSlug={tmdbExternalId ? undefined : slug}
                                         />
                                     );
@@ -392,17 +400,13 @@ export default async function DramasPage({ searchParams }: { searchParams: Searc
                                     const href = tmdbExternalId
                                         ? `/media/tmdb-${tmdbExternalId}${entry?.season ? `?season=${entry.season}` : ""}`
                                         : `/media/mdl-${slug}`;
-                                    const inWatchlist = !!tmdbExternalId && watchlistIds.has(tmdbExternalId);
+                                    const mark = markFor(slug, tmdbExternalId, entry?.season);
                                     const overlay = !tmdbExternalId ? (
                                         <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <LinkToTmdbButton mdlSlug={slug} defaultQuery={media.title} compact />
                                         </div>
-                                    ) : inWatchlist ? (
-                                        <div className="absolute bottom-1.5 left-1.5">
-                                            <Badge className="bg-emerald-500/90 text-white backdrop-blur-sm px-1.5">
-                                                <Bookmark className="h-3 w-3 fill-current" />
-                                            </Badge>
-                                        </div>
+                                    ) : mark ? (
+                                        <WatchlistMark mark={mark} className="absolute bottom-1.5 left-1.5" />
                                     ) : undefined;
                                     return (
                                         <MediaCard

@@ -4,16 +4,17 @@ import { RecsWithToggle } from "./recommendations-with-toggle";
 import { getMdlRatingsForTmdbIds } from "@/actions/person";
 import type { UnifiedMedia } from "@/services/media.service";
 import { SectionHeader } from "./section-header";
+import type { WatchMark } from "@/lib/watch-mark";
 
 interface Props {
     tmdbRecs: UnifiedMedia[];
     externalId: string;
     season: number;
-    watchlistIds: string[];
+    watchlistMarks: [string, WatchMark][];
     mdlSlug?: string; // When provided, skips the TMDB→MDL slug lookup (for MDL-native pages)
 }
 
-export async function MdlRecsSection({ tmdbRecs, externalId, season, watchlistIds, mdlSlug: directSlug }: Props) {
+export async function MdlRecsSection({ tmdbRecs, externalId, season, watchlistMarks, mdlSlug: directSlug }: Props) {
     let effectiveSlug: string | null = directSlug ?? null;
 
     if (!effectiveSlug) {
@@ -76,7 +77,7 @@ export async function MdlRecsSection({ tmdbRecs, externalId, season, watchlistId
         <RecsWithToggle
             tmdbRecs={tmdbRecs}
             mdlRecs={mdlRecs}
-            watchlistIds={watchlistIds}
+            watchlistMarks={watchlistMarks}
             linkedMap={linkedMap}
             tmdbRatingsMap={tmdbMdlRatingsMap}
             mdlSlugToRatingMap={mdlSlugToRatingMap}

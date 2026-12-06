@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bookmark, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { MediaCard } from "@/components/media-card";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { Badge } from "@/components/ui/badge";
 import { LinkToTmdbButton } from "@/components/media/link-to-tmdb-button";
 import type { UnifiedMedia } from "@/services/media.service";
@@ -14,17 +16,17 @@ import { SectionHeader } from "@/components/media/section-header";
 interface Props {
     tmdbRecs: UnifiedMedia[];
     mdlRecs: KuryanaRecommendation[] | null;
-    watchlistIds: string[];
+    watchlistMarks: [string, WatchMark][];
     linkedMap: Record<string, string>; // mdlSlug → tmdbExternalId
     tmdbRatingsMap: Record<string, number>;
     mdlSlugToRatingMap: Record<string, number>;
 }
 
-export function RecsWithToggle({ tmdbRecs, mdlRecs, watchlistIds, linkedMap, tmdbRatingsMap, mdlSlugToRatingMap }: Props) {
+export function RecsWithToggle({ tmdbRecs, mdlRecs, watchlistMarks, linkedMap, tmdbRatingsMap, mdlSlugToRatingMap }: Props) {
     const hasMdl = mdlRecs && mdlRecs.length > 0;
     const [source, setSource] = useState<"tmdb" | "mdl">(hasMdl ? "mdl" : "tmdb");
     const [localLinkedMap, setLocalLinkedMap] = useState<Record<string, string>>(linkedMap);
-    const watchlistSet = new Set(watchlistIds);
+    const marks = new Map(watchlistMarks);
 
     function handleLinked(mdlSlug: string, tmdbExternalId: string) {
         setLocalLinkedMap((prev) => ({ ...prev, [mdlSlug]: tmdbExternalId }));
@@ -47,12 +49,8 @@ export function RecsWithToggle({ tmdbRecs, mdlRecs, watchlistIds, linkedMap, tmd
                                 media={item}
                                 mdlRating={item.id.startsWith("tmdb-") ? tmdbRatingsMap[item.externalId] : undefined}
                                 overlay={
-                                    watchlistSet.has(item.externalId) ? (
-                                        <div className="absolute bottom-2 left-2">
-                                            <span className="flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/90 backdrop-blur-sm">
-                                                <Bookmark className="h-3.5 w-3.5 text-fg fill-current" />
-                                            </span>
-                                        </div>
+                                    marks.has(item.externalId) ? (
+                                        <WatchlistMark mark={marks.get(item.externalId)!} className="absolute bottom-2 left-2" />
                                     ) : null
                                 }
                             />
@@ -80,12 +78,8 @@ export function RecsWithToggle({ tmdbRecs, mdlRecs, watchlistIds, linkedMap, tmd
                                                     </Badge>
                                                 </div>
                                             )}
-                                            {watchlistSet.has(tmdbId) && (
-                                                <div className="absolute bottom-2 left-2 z-10">
-                                                    <span className="flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/90 backdrop-blur-sm">
-                                                        <Bookmark className="h-3.5 w-3.5 text-fg fill-current" />
-                                                    </span>
-                                                </div>
+                                            {marks.has(tmdbId) && (
+                                                <WatchlistMark mark={marks.get(tmdbId)!} className="absolute bottom-2 left-2 z-10" />
                                             )}
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
                                             <img

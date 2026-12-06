@@ -1,5 +1,5 @@
 import { mediaService } from "@/services/media.service";
-import { getWatchlistExternalIds } from "@/actions/user-media";
+import { getWatchlistMarks } from "@/actions/user-media";
 import { getHomeExcludedTags, getDisplayPreferences } from "@/actions/preferences";
 import { UnifiedMedia } from "@/services/media.service";
 import { getNativeTitlesAndBackfill } from "@/lib/native-titles";
@@ -24,11 +24,11 @@ export async function DramaUniverseSection({ country }: { country: string }) {
         ? `&tag_exclude=${excludeParam}&tag_exclude_name=${encodeURIComponent(excludedTags.map((t) => t.name).join("|"))}`
         : "";
 
-    const [dramas, watchlistExternalIds] = await Promise.all([
+    const [dramas, watchlistMarks] = await Promise.all([
         mediaService.getDramasByCountry(cfg.kuryana, country, excludeParam),
-        getWatchlistExternalIds(),
+        getWatchlistMarks(),
     ]);
-    const watchlistIds = new Set(watchlistExternalIds);
+    const watchMarks = new Map(watchlistMarks);
 
     // Title language preference. MDL's top lists don't carry native titles, so
     // they come from our own cache (filled progressively in the background by
@@ -139,7 +139,7 @@ export async function DramaUniverseSection({ country }: { country: string }) {
                 <DramaRow
                     items={dramas.trending}
                     linkedBySlug={linkedBySlug}
-                    watchlistIds={watchlistIds}
+                    watchMarks={watchMarks}
                     accentClass={cfg.accentBg}
                     accentText={cfg.accentText}
                     label="Top Rated"
@@ -150,7 +150,7 @@ export async function DramaUniverseSection({ country }: { country: string }) {
                 <DramaRow
                     items={dramas.airing}
                     linkedBySlug={linkedBySlug}
-                    watchlistIds={watchlistIds}
+                    watchMarks={watchMarks}
                     accentClass={cfg.airingBg}
                     label="Airing Now"
                     seeMoreHref={`/dramas?category=airing&country=${country}&sort=popular${homeFilterParams}`}
@@ -160,7 +160,7 @@ export async function DramaUniverseSection({ country }: { country: string }) {
                 <DramaRow
                     items={dramas.upcoming}
                     linkedBySlug={linkedBySlug}
-                    watchlistIds={watchlistIds}
+                    watchMarks={watchMarks}
                     accentClass="bg-amber-400"
                     accentText="text-amber-400"
                     label="Coming Soon"

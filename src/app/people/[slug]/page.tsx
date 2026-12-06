@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Bookmark, Star } from "lucide-react";
+import { ArrowLeft, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { mdlTitleFromLink, KuryanaWorkItem } from "@/lib/kuryana";
 import { loadPersonWorks, extractMdlId, extractFullMdlSlug, sortWorks } from "@/lib/person-works";
@@ -15,7 +15,9 @@ import { MediaNav, NavSection } from "@/components/media/media-nav";
 import { PersonPhotosSection } from "@/components/people/person-photos-section";
 import { PersonThreadsSection } from "@/components/people/person-threads-section";
 import { tmdb, TMDB_CONFIG } from "@/lib/tmdb";
-import { getWatchlistSeasonKeys, getWatchlistPosters } from "@/actions/user-media";
+import { getWatchlistSeasonMarks, getWatchlistPosters } from "@/actions/user-media";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { BiographyExpander } from "@/components/media/biography-expander";
 import { StickySidebar } from "@/components/media/sticky-sidebar";
 import type { Metadata } from "next";
@@ -51,14 +53,14 @@ function WorkCard({
     internalLink,
     poster,
     linkSlug,
-    inWatchlist,
+    mark,
     mdlRating,
 }: {
     work: KuryanaWorkItem;
     internalLink: string | null;
     poster: string | null;
     linkSlug: string | null; // always set: drives the Link button
-    inWatchlist: boolean;
+    mark: WatchMark | null;
     mdlRating?: number | null;
 }) {
     // The person endpoint returns an empty title.name; fall back to the work's URL
@@ -98,13 +100,7 @@ function WorkCard({
                     );
                 })()}
 
-                {inWatchlist && (
-                    <div className="absolute bottom-1.5 left-1.5">
-                        <Badge className="bg-emerald-500/90 text-xs text-white backdrop-blur-sm px-1.5">
-                            <Bookmark className="h-3 w-3 fill-current" />
-                        </Badge>
-                    </div>
-                )}
+                {mark && <WatchlistMark mark={mark} className="absolute bottom-1.5 left-1.5" />}
 
                 {!internalLink && linkSlug && (
                     <div className="absolute bottom-1.5 left-1.5 rounded-md bg-black/70 backdrop-blur-sm">
@@ -163,7 +159,7 @@ export default async function MdlPersonPage({ params }: { params: Promise<{ slug
     // Neither depends on the scrape, yet both used to queue behind it — and
     // behind the link lookups after it — on a page whose first step can be half
     // a second of scraping.
-    const viewerPromise = Promise.all([getWatchlistSeasonKeys(), getWatchlistPosters()]);
+    const viewerPromise = Promise.all([getWatchlistSeasonMarks(), getWatchlistPosters()]);
 
     const data = await loadPersonWorks(slug);
     if (!data) notFound();
@@ -217,7 +213,7 @@ export default async function MdlPersonPage({ params }: { params: Promise<{ slug
     // before that, and missingWorkImages above already refetches them on sight.
     const needsTmdbPoster = linkedEntries.filter((entry) => !entry.hasMdlImage);
 
-    const [tmdbDetails, [watchlistKeys, pickedPosters]] = await Promise.all([
+    const [tmdbDetails, [watchlistMarks, pickedPosters]] = await Promise.all([
         Promise.all(needsTmdbPoster.map(({ tmdbExternalId, mediaType }) => tmdb.getDetails(mediaType, tmdbExternalId).catch(() => null))),
         viewerPromise,
     ]);
@@ -226,12 +222,12 @@ export default async function MdlPersonPage({ params }: { params: Promise<{ slug
     // from a show's own MDL page is keyed by that entry's id; everything else
     // by the TMDB id *and* the season, since three seasons of one show all
     // carry the same TMDB id and only the season tells them apart.
-    const trackedSeasons = new Set<string>();
-    const trackedMdlIds = new Set<string>();
-    for (const key of watchlistKeys) {
+    const trackedSeasons = new Map<string, WatchMark>();
+    const trackedMdlIds = new Map<string, WatchMark>();
+    for (const [key, mark] of watchlistMarks) {
         const [source, externalId, season] = key.split(":");
-        if (source === "MDL") trackedMdlIds.add(externalId.split("-")[0]);
-        else trackedSeasons.add(`${externalId}-${season}`);
+        if (source === "MDL") trackedMdlIds.set(externalId.split("-")[0], mark);
+        else trackedSeasons.set(`${externalId}-${season}`, mark);
     }
 
     // A poster chosen in the watchlist wins over TMDB's, the same rule the media
@@ -280,17 +276,18 @@ export default async function MdlPersonPage({ params }: { params: Promise<{ slug
         return season ? `/media/tmdb-${tmdbId}?season=${season}` : `/media/tmdb-${tmdbId}`;
     }
 
-    function isInWatchlist(work: KuryanaWorkItem): boolean {
+    function watchMarkFor(work: KuryanaWorkItem): WatchMark | null {
         const id = extractMdlId(work._slug);
-        if (!id) return false;
-        if (trackedMdlIds.has(id)) return true;
+        if (!id) return null;
+        const own = trackedMdlIds.get(id);
+        if (own) return own;
         const tmdbId = mdlToTmdb.get(id);
-        if (!tmdbId) return false;
+        if (!tmdbId) return null;
         // Season links carry their own number; a show-level link and an alias
-        // both stand for season 1. Asking the TMDB id alone put the bookmark on
+        // both stand for season 1. Asking the TMDB id alone put the mark on
         // every season of a show tracked for one of them.
         const season = mdlSeasonMap.get(id) ?? 1;
-        return trackedSeasons.has(`${tmdbId}-${season}`);
+        return trackedSeasons.get(`${tmdbId}-${season}`) ?? null;
     }
 
     function getCachedMdlRating(work: KuryanaWorkItem): number | null {
@@ -453,7 +450,7 @@ export default async function MdlPersonPage({ params }: { params: Promise<{ slug
                                             internalLink={getInternalLink(work)}
                                             poster={getPoster(work)}
                                             linkSlug={extractFullMdlSlug(work.title.link)}
-                                            inWatchlist={isInWatchlist(work)}
+                                            mark={watchMarkFor(work)}
                                             mdlRating={getCachedMdlRating(work)}
                                         />
                                     ))}

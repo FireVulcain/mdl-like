@@ -6,7 +6,9 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { DragScroll } from "@/components/drag-scroll";
 import { HomeRowLabel } from "@/components/home-section-header";
 import { LinkToTmdbButton } from "@/components/media/link-to-tmdb-button";
-import { Bookmark, ChevronRight, ImageOff, Star } from "lucide-react";
+import { ChevronRight, ImageOff, Star } from "lucide-react";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { formatAirDayRelative } from "@/lib/air-moment";
 import { getRowExtras } from "@/lib/row-extras";
 import { SpotlightRow, type SpotlightItem } from "@/components/spotlight-row";
@@ -29,13 +31,13 @@ export function nextEpisodeCacheKey(media: UnifiedMedia, linkedBySlug: LinkedMap
     return linkedBySlug.get(slug)?.tmdbExternalId ?? `mdl-${slug}`;
 }
 
-// Resolve where a card links to and what state it carries. `bookmarked` and
-// `unlinkedSlug` are mutually exclusive: bookmarking requires a TMDB link.
+// Resolve where a card links to and what state it carries. `mark` and
+// `unlinkedSlug` are mutually exclusive: tracking requires a TMDB link.
 function resolveCard(
     media: UnifiedMedia,
     linkedBySlug: LinkedMap,
-    watchlistIds: Set<string>,
-): { href: string; bookmarked: boolean; unlinkedSlug?: string; cacheKey: string } {
+    watchMarks: Map<string, WatchMark>,
+): { href: string; mark?: WatchMark; unlinkedSlug?: string; cacheKey: string } {
     const slug = mdlSlugFromUrl(media.id.replace(/^mdl-/, ""));
     const entry = linkedBySlug.get(slug);
     const tmdbExternalId = entry?.tmdbExternalId;
@@ -43,12 +45,16 @@ function resolveCard(
     if (tmdbExternalId) {
         return {
             href: `/media/tmdb-${tmdbExternalId}${entry?.season ? `?season=${entry.season}` : ""}`,
-            bookmarked: watchlistIds.has(tmdbExternalId),
+            // A season's own card speaks for that season only — tracked under
+            // TMDB, or under this MDL entry itself
+            mark: entry?.season
+                ? (watchMarks.get(`${tmdbExternalId}:${entry.season}`) ?? watchMarks.get(slug))
+                : watchMarks.get(tmdbExternalId),
             cacheKey: tmdbExternalId,
         };
     }
 
-    return { href: `/media/mdl-${slug}`, bookmarked: false, unlinkedSlug: slug, cacheKey: `mdl-${slug}` };
+    return { href: `/media/mdl-${slug}`, unlinkedSlug: slug, cacheKey: `mdl-${slug}` };
 }
 
 // A premiere is months out, not days, so the relative wording used for the next
@@ -58,16 +64,6 @@ function formatPremiere(airDate: string): string {
     const date = new Date(`${airDate}T00:00:00`);
     if (Number.isNaN(date.getTime())) return "";
     return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
-function BookmarkBadge({ className }: { className: string }) {
-    return (
-        <div className={className}>
-            <span className="flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/90 backdrop-blur-sm">
-                <Bookmark className="h-3.5 w-3.5 text-fg fill-current" />
-            </span>
-        </div>
-    );
 }
 
 // MDL ratings are always sky blue (TMDB ratings are the yellow ones)
@@ -94,13 +90,13 @@ function MdlRating({ rating, className = "" }: { rating: number; className?: str
 function BackdropCard({
     media,
     href,
-    bookmarked,
+    mark,
     unlinkedSlug,
     nextEpisode,
 }: {
     media: UnifiedMedia;
     href: string;
-    bookmarked: boolean;
+    mark?: WatchMark;
     unlinkedSlug?: string;
     nextEpisode?: { airDate: string; airDateTime?: string | null; episodeNumber: number };
 }) {
@@ -122,7 +118,7 @@ function BackdropCard({
                     </div>
                 )}
 
-                {bookmarked && <BookmarkBadge className="absolute bottom-2 left-2" />}
+                {mark && <WatchlistMark mark={mark} className="absolute bottom-2 left-2" />}
                 {unlinkedSlug && (
                     <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                         <LinkToTmdbButton mdlSlug={unlinkedSlug} defaultQuery={media.title} compact />
@@ -161,7 +157,7 @@ function BackdropCard({
 export async function DramaRow({
     items,
     linkedBySlug,
-    watchlistIds,
+    watchMarks,
     accentClass,
     label,
     seeMoreHref,
@@ -172,7 +168,7 @@ export async function DramaRow({
 }: {
     items: UnifiedMedia[];
     linkedBySlug: LinkedMap;
-    watchlistIds: Set<string>;
+    watchMarks: Map<string, WatchMark>;
     accentClass: string;
     /** No longer drawn: the kicker is in ink */
     accentText?: string;
@@ -203,7 +199,7 @@ export async function DramaRow({
 
     const spotlightItems: SpotlightItem[] = isSpotlight
         ? items.map((media) => {
-              const resolved = resolveCard(media, linkedBySlug, watchlistIds);
+              const resolved = resolveCard(media, linkedBySlug, watchMarks);
               return {
                   id: media.id,
                   title: media.title,
@@ -215,7 +211,7 @@ export async function DramaRow({
                   synopsis: media.synopsis ? stripSourceCredit(media.synopsis).slice(0, 480) : undefined,
                   slug: mdlSlugFromUrl(media.id.replace(/^mdl-/, "")),
                   href: resolved.href,
-                  bookmarked: resolved.bookmarked,
+                  mark: resolved.mark,
                   unlinkedSlug: resolved.unlinkedSlug,
                   premiere: premiereFor(media, resolved.cacheKey),
                   extras: extrasBySlug?.get(mdlSlugFromUrl(media.id.replace(/^mdl-/, ""))) ?? null,
@@ -252,7 +248,7 @@ export async function DramaRow({
                        it costs no alignment. */
                     <div className="flex gap-4 md:gap-6 py-3 md:py-4">
                         {items.map((media) => {
-                            const resolved = resolveCard(media, linkedBySlug, watchlistIds);
+                            const resolved = resolveCard(media, linkedBySlug, watchMarks);
                             return (
                                 <BackdropCard
                                     key={media.id}

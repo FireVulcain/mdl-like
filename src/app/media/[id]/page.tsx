@@ -3,7 +3,7 @@ import { ExternalLink, Link2 } from "lucide-react";
 import { mediaService } from "@/services/media.service";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { getUserMedia, getWatchlistExternalIds } from "@/actions/user-media";
+import { getUserMedia, getWatchlistMarks } from "@/actions/user-media";
 import { getViewPreferences, getDisplayPreferences } from "@/actions/preferences";
 import { AddToListButton } from "@/components/add-to-list-button";
 import { SeasonSelector } from "@/components/season-selector";
@@ -85,9 +85,9 @@ export default async function MediaPage({ params, searchParams }: { params: Prom
         // consults: the show-level cache, a season link (S2+), or an alias
         // (Part 1 / Part 2 split). Reading only the first made season- and
         // alias-linked entries look unlinked on their own page.
-        const [userId, watchlistExternalIds, castResult, showLink, seasonLink, aliasLink, characterMap] = await Promise.all([
+        const [userId, watchlistMarks, castResult, showLink, seasonLink, aliasLink, characterMap] = await Promise.all([
             getCurrentUserId(),
-            getWatchlistExternalIds(),
+            getWatchlistMarks(),
             kuryanaGetCast(media.externalId),
             prisma.cachedMdlData.findFirst({
                 where: { mdlSlug: media.externalId },
@@ -488,7 +488,7 @@ export default async function MediaPage({ params, searchParams }: { params: Prom
                                             label: "Recs",
                                             node: (
                                                 <Suspense fallback={<div className="h-6 w-40 rounded bg-surface-2 animate-pulse mb-4" />}>
-                                                    <MdlRecsSection tmdbRecs={[]} externalId={media.externalId} season={1} watchlistIds={watchlistExternalIds} mdlSlug={media.externalId} />
+                                                    <MdlRecsSection tmdbRecs={[]} externalId={media.externalId} season={1} watchlistMarks={watchlistMarks} mdlSlug={media.externalId} />
                                                 </Suspense>
                                             ),
                                         },
@@ -534,7 +534,7 @@ export default async function MediaPage({ params, searchParams }: { params: Prom
     // being added to the longer.
     const contextPromise = Promise.all([
         getCurrentUserId(),
-        getWatchlistExternalIds(),
+        getWatchlistMarks(),
         isMdlRelevant
             ? prisma.cachedMdlData.findUnique({
                   where: { tmdbExternalId: media.externalId },
@@ -597,7 +597,7 @@ export default async function MediaPage({ params, searchParams }: { params: Prom
     // TMDB's genres, unlinked: /dramas browses MDL, which has nothing for them.
     const tmdbGenreItems = (media.genres ?? []).map((genre) => ({ key: genre, label: genre }));
 
-    const [userId, watchlistExternalIds, cached, existingSeasonLink] = await contextPromise;
+    const [userId, watchlistMarks, cached, existingSeasonLink] = await contextPromise;
     // The chart belongs to the MDL entry, so it follows the season the way
     // the rating and the aired range do: the season link's slug for S2+, the
     // show-level slug for S1. One indexed read; null means no section.
@@ -1232,7 +1232,7 @@ export default async function MediaPage({ params, searchParams }: { params: Prom
                                                     tmdbRecs={media.recommendations || []}
                                                     externalId={media.externalId}
                                                     season={selectedSeason}
-                                                    watchlistIds={watchlistExternalIds}
+                                                    watchlistMarks={watchlistMarks}
                                                 />
                                             </Suspense>
                                         ),

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Bookmark, ImageOff, Star, UserRound } from "lucide-react";
+import { ImageOff, Star, UserRound } from "lucide-react";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { LinkToTmdbButton } from "@/components/media/link-to-tmdb-button";
 import { SpotlightInfoButton } from "@/components/spotlight-info-button";
 import type { RowExtras } from "@/lib/row-extras";
@@ -15,7 +17,7 @@ export type SpotlightItem = {
     rating: number;
     synopsis?: string;
     href: string;
-    bookmarked: boolean;
+    mark?: WatchMark;
     unlinkedSlug?: string;
     // Replaces the year when a premiere date is known (Coming Soon)
     premiere?: string;
@@ -23,16 +25,6 @@ export type SpotlightItem = {
     // MDL slug, for the info popover to fetch the rest by
     slug: string;
 };
-
-function BookmarkBadge({ className }: { className: string }) {
-    return (
-        <div className={className}>
-            <span className="flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/90 backdrop-blur-sm">
-                <Bookmark className="h-3.5 w-3.5 text-fg fill-current" />
-            </span>
-        </div>
-    );
-}
 
 function MdlRating({ rating, className = "" }: { rating: number; className?: string }) {
     if (rating <= 0) return null;
@@ -84,7 +76,7 @@ function SpotlightLead({
                         </div>
                     )}
 
-                    {item.bookmarked && <BookmarkBadge className="absolute bottom-2 left-2" />}
+                    {item.mark && <WatchlistMark mark={item.mark} className="absolute bottom-2 left-2" />}
                     {item.unlinkedSlug && (
                         <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-auto">
                             <LinkToTmdbButton mdlSlug={item.unlinkedSlug} defaultQuery={item.title} compact />
@@ -182,7 +174,7 @@ function SpotlightCell({ item }: { item: SpotlightItem }) {
                     </div>
                 )}
 
-                {item.bookmarked && <BookmarkBadge className="absolute bottom-2 left-2" />}
+                {item.mark && <WatchlistMark mark={item.mark} className="absolute bottom-2 left-2" />}
                 {item.unlinkedSlug && (
                     <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                         <LinkToTmdbButton mdlSlug={item.unlinkedSlug} defaultQuery={item.title} compact />

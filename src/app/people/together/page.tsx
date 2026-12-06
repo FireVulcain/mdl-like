@@ -1,13 +1,15 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
-import { ArrowLeft, Bookmark, Star, User, Users } from "lucide-react";
+import { ArrowLeft, Star, User, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { mdlTitleFromLink, type KuryanaWorkItem } from "@/lib/kuryana";
 import { mdlPersonName } from "@/lib/page-metadata";
 import { loadPersonWorks, extractMdlId, extractFullMdlSlug, sortWorks, type PersonData } from "@/lib/person-works";
 import { resolveWorkLinks, internalHref } from "@/lib/mdl-work-links";
-import { getWatchlistSeasonKeys, getWatchlistPosters } from "@/actions/user-media";
+import { getWatchlistSeasonMarks, getWatchlistPosters } from "@/actions/user-media";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { PairPendingHint, PersonPicker, type PickedPerson } from "@/components/people/person-picker";
 import { TogetherSuggestions } from "@/components/people/together-suggestions";
 import { Suspense } from "react";
@@ -159,7 +161,7 @@ export default async function TogetherPage({ searchParams }: { searchParams: Par
     let posterFor = (id: string, work: KuryanaWorkItem, other: KuryanaWorkItem): string | null =>
         work.title.image ?? other.title.image ?? null;
     let ratingFor = (id: string, work: KuryanaWorkItem): number | null => (work.rating > 0 ? work.rating : null);
-    let inWatchlist: (id: string) => boolean = () => false;
+    let watchMarkFor: (id: string) => WatchMark | null = () => null;
     let firstYear: number | null = null;
 
     if (dataA && dataB) {
@@ -178,9 +180,9 @@ export default async function TogetherPage({ searchParams }: { searchParams: Par
             .filter((y): y is number => typeof y === "number");
         firstYear = years.length > 0 ? Math.min(...years) : null;
 
-        const [links, watchlistKeys, pickedPosters] = await Promise.all([
+        const [links, watchlistMarks, pickedPosters] = await Promise.all([
             resolveWorkLinks(rows.map((r) => r.id)),
-            getWatchlistSeasonKeys().catch(() => [] as string[]),
+            getWatchlistSeasonMarks().catch(() => [] as [string, WatchMark][]),
             getWatchlistPosters().catch(() => []),
         ]);
 
@@ -210,18 +212,19 @@ export default async function TogetherPage({ searchParams }: { searchParams: Par
 
         ratingFor = (id, work) => links.mdlRatingMap.get(id) ?? (work.rating > 0 ? work.rating : null);
 
-        const trackedSeasons = new Set<string>();
-        const trackedMdlIds = new Set<string>();
-        for (const key of watchlistKeys) {
+        const trackedSeasons = new Map<string, WatchMark>();
+        const trackedMdlIds = new Map<string, WatchMark>();
+        for (const [key, mark] of watchlistMarks) {
             const [source, externalId, season] = key.split(":");
-            if (source === "MDL") trackedMdlIds.add(externalId.split("-")[0]);
-            else trackedSeasons.add(`${externalId}-${season}`);
+            if (source === "MDL") trackedMdlIds.set(externalId.split("-")[0], mark);
+            else trackedSeasons.set(`${externalId}-${season}`, mark);
         }
-        inWatchlist = (id) => {
-            if (trackedMdlIds.has(id)) return true;
+        watchMarkFor = (id) => {
+            const own = trackedMdlIds.get(id);
+            if (own) return own;
             const tmdbId = links.mdlToTmdb.get(id);
-            if (!tmdbId) return false;
-            return trackedSeasons.has(`${tmdbId}-${links.mdlSeasonMap.get(id) ?? 1}`);
+            if (!tmdbId) return null;
+            return trackedSeasons.get(`${tmdbId}-${links.mdlSeasonMap.get(id) ?? 1}`) ?? null;
         };
     }
 
@@ -234,7 +237,7 @@ export default async function TogetherPage({ searchParams }: { searchParams: Par
         const external = href.startsWith("http");
         const poster = posterFor(id, work, cb.work);
         const rating = ratingFor(id, work);
-        const tracked = inWatchlist(id);
+        const mark = watchMarkFor(id);
         const category = work.type ?? ca.category;
         const meta = [category, year, work.episodes && work.episodes > 0 ? `${work.episodes} episode${work.episodes === 1 ? "" : "s"}` : null]
             .filter(Boolean)
@@ -276,13 +279,7 @@ export default async function TogetherPage({ searchParams }: { searchParams: Par
                             </Badge>
                         </span>
                     )}
-                    {tracked && (
-                        <span className="absolute bottom-1.5 left-1.5">
-                            <Badge className="bg-emerald-500/90 px-1.5 text-xs text-white backdrop-blur-sm">
-                                <Bookmark className="h-3 w-3 fill-current" />
-                            </Badge>
-                        </span>
-                    )}
+                    {mark && <WatchlistMark mark={mark} className="absolute bottom-1.5 left-1.5" />}
                 </TitleLink>
 
                 <div className="min-w-0 flex-1">

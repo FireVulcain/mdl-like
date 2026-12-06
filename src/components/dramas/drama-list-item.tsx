@@ -1,7 +1,9 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Star, ImageOff, Bookmark } from "lucide-react";
+import { Star, ImageOff } from "lucide-react";
+import { WatchlistMark } from "@/components/watchlist-mark";
+import type { WatchMark } from "@/lib/watch-mark";
 import { UnifiedMedia } from "@/services/media.service";
 import { LinkToTmdbButton } from "@/components/media/link-to-tmdb-button";
 import { stripSourceCredit } from "@/lib/source-credit";
@@ -38,14 +40,14 @@ export function DramaListItem({
     media,
     href,
     rank,
-    inWatchlist,
+    mark,
     unlinkedSlug,
     showSourceBadge = false,
 }: {
     media: UnifiedMedia;
     href: string;
     rank?: number;
-    inWatchlist?: boolean;
+    mark?: WatchMark;
     unlinkedSlug?: string;
     // /search mixes sources in one list, so a row has to say where it came
     // from. On /dramas everything is MDL and the badge would be noise.
@@ -71,11 +73,7 @@ export function DramaListItem({
                         <ImageOff className="h-4 w-4" />
                     </span>
                 )}
-                {inWatchlist && (
-                    <span className="absolute bottom-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-md bg-emerald-500/90 backdrop-blur-sm">
-                        <Bookmark className="h-3.5 w-3.5 fill-current text-white" />
-                    </span>
-                )}
+                {mark && <WatchlistMark mark={mark} className="absolute bottom-1.5 left-1.5" />}
             </Link>
 
             <div className="min-w-0 flex-1">
