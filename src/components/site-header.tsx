@@ -138,7 +138,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                             animate={{ clipPath: "inset(0 0 0 0%)" }}
                             exit={{ clipPath: "inset(0 0 0 100%)" }}
                             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                            className="absolute inset-0 flex items-center gap-2 px-4 md:hidden rounded-2xl overflow-hidden"
+                            className="absolute inset-0 flex items-center gap-2 px-4 xl:hidden rounded-2xl overflow-hidden"
                         >
                             <motion.div
                                 className="flex-1 min-w-0"
@@ -176,7 +176,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                 </Link>
 
                 {/* Navigation */}
-                <nav className="hidden md:flex items-center gap-1 bg-surface-2 p-1 rounded-xl">
+                <nav className="hidden lg:flex shrink-0 items-center gap-1 bg-surface-2 p-1 rounded-xl">
                     {navItems.map((item) => {
                         const isActive = pathname === (item.activePath ?? item.href);
                         return (
@@ -213,8 +213,8 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                 </nav>
 
                 {/* Search & Actions */}
-                <div className={cn("flex items-center gap-4 flex-1 md:flex-none justify-end transition-opacity duration-100", mobileSearchOpen && "opacity-0 pointer-events-none")}>
-                    <div className="hidden sm:block w-full max-w-xs group relative">
+                <div className={cn("flex min-w-0 items-center gap-4 flex-1 lg:flex-initial justify-end transition-opacity duration-100", mobileSearchOpen && "opacity-0 pointer-events-none")}>
+                    <div className="hidden xl:block w-full min-w-0 max-w-xs group relative">
                         <div className="absolute -inset-1 bg-linear-to-r from-primary to-purple-600 rounded-xl blur opacity-0 group-hover:opacity-20 transition duration-500" />
                         <Suspense fallback={<div className="h-10 w-full bg-muted/20 rounded-xl animate-pulse" />}>
                             <SearchInput paletteShortcut={paletteShortcut} />
@@ -348,7 +348,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                     {/* Mobile Search Button */}
                     <button
                         onClick={() => setMobileSearchOpen(true)}
-                        className="cursor-pointer md:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
+                        className="cursor-pointer xl:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
                         aria-label="Search"
                     >
                         <Search className="h-5 w-5 text-fg" />
@@ -357,7 +357,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                     {/* Mobile Menu Button */}
                     <button
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        className="cursor-pointer md:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
+                        className="cursor-pointer lg:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
                         aria-label="Toggle menu"
                     >
                         {mobileMenuOpen ? <X className="h-5 w-5 text-fg" /> : <Menu className="h-5 w-5 text-fg" />}
@@ -371,7 +371,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
-                    className="container mx-auto mt-2 px-4"
+                    className="container mx-auto mt-2 px-4 lg:hidden"
                 >
                     <div className="bg-panel/95 backdrop-blur-xl border border-line-strong rounded-2xl p-4 shadow-2xl shadow-black/40">
                         {/* Mobile Navigation */}

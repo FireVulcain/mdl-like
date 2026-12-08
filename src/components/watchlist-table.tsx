@@ -1062,7 +1062,7 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                         </div>
 
                         {/* Filter Dropdowns */}
-                        <div className="flex items-center gap-2 filter-dropdown-group w-full md:w-auto overflow-x-auto md:overflow-visible scrollbar-none pb-0.5 md:pb-0">
+                        <div className="flex items-center gap-2 filter-dropdown-group w-full md:w-auto md:flex-wrap overflow-x-auto md:overflow-visible scrollbar-none pb-0.5 md:pb-0">
                             {/* Status — mobile dropdown */}
                             <div className="relative shrink-0 md:hidden">
                                 <button
