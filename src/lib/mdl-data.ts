@@ -48,6 +48,10 @@ function normalizeTitle(s: string): string {
     return s.toLowerCase().replace(/[^a-z0-9\u0080-\uffff]/g, "");
 }
 
+function isLatin(s: string): boolean {
+    return !/(?!\p{Script=Latin})\p{L}/u.test(s);
+}
+
 // Remove leading punctuation/symbols that break Kuryana search (e.g. "#Alive" → "Alive")
 function sanitizeForSearch(s: string): string {
     return s.replace(/^[^a-zA-Z0-9\u0080-\uffff]+/, "").trim();
@@ -291,7 +295,18 @@ export const getMdlData = cache(async function getMdlData(
             if (!seen.has(d.slug)) { seen.add(d.slug); dramas.push(d); }
         }
 
-        const match = bestYearMatch(dramas, targetYear, queries);
+        // When TMDB gives the same original and English title, MDL either files the
+        // work under that very title or does not have it: most are Hollywood films.
+        // Its search always answers something, and the year alone then picked
+        // "Voice Avengers" for Avengers: Endgame. Only for a Latin title: an Asian
+        // one standing in both places is a drama TMDB has no English title for yet.
+        const englishTitle = normalizeTitle(title);
+        const pool =
+            nativeTitle && isLatin(nativeTitle) && normalizeTitle(nativeTitle) === englishTitle
+                ? dramas.filter((d) => normalizeTitle(d.title) === englishTitle)
+                : dramas;
+
+        const match = bestYearMatch(pool, targetYear, queries);
         if (!match) return null;
 
         const [details, castResult] = await Promise.all([
