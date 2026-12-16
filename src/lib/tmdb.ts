@@ -1,3 +1,5 @@
+import { isTmdbFilm, tmdbPath } from "@/lib/tmdb-id";
+
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 const TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p";
 
@@ -32,6 +34,7 @@ export type TMDBMedia = {
     popularity?: number;
     vote_average: number;
     media_type?: "movie" | "tv";
+    adult?: boolean;
     number_of_episodes?: number;
     status?: string;
     seasons?: {
@@ -247,10 +250,41 @@ export async function fetchTMDB<T>(endpoint: string, params: Record<string, stri
     return res.json();
 }
 
+/**
+ * A title with everything the media page shows, and which of the two it is.
+ *
+ * A bare number is tried as a series, then as a film: links and bookmarks made
+ * before films carried their prefix still have to open. The one case where the
+ * series is passed over is an adult one — this site never links to those, so
+ * such a number was a film's.
+ */
+export async function fetchTmdbTitle(externalId: string): Promise<{ type: "movie" | "tv"; details: TMDBMedia }> {
+    const film = async () => ({
+        type: "movie" as const,
+        details: await fetchTMDB<TMDBMedia>(`/${tmdbPath("movie", externalId)}`, {
+            append_to_response: "credits,recommendations,images,release_dates,videos",
+            include_image_language: "en,null",
+        }),
+    });
+    if (isTmdbFilm(externalId)) return film();
+
+    let details: TMDBMedia;
+    try {
+        details = await fetchTMDB<TMDBMedia>(`/${tmdbPath("tv", externalId)}`, {
+            append_to_response: "credits,aggregate_credits,recommendations,images,content_ratings,videos",
+            include_image_language: "en,null",
+        });
+    } catch {
+        return film();
+    }
+    const series = { type: "tv" as const, details };
+    return details.adult ? film().catch(() => series) : series;
+}
+
 export const tmdb = {
     searchMulti: (query: string, page = 1) => fetchTMDB<TMDBMultiSearchResult>("/search/multi", { query, page: page.toString() }),
 
-    getDetails: (type: "movie" | "tv", id: string) => fetchTMDB<TMDBMedia>(`/${type}/${id}`),
+    getDetails: (type: "movie" | "tv", id: string) => fetchTMDB<TMDBMedia>(`/${tmdbPath(type, id)}`),
 
     getTrending: (type: "all" | "movie" | "tv" = "all", timeWindow: "day" | "week" = "week") =>
         fetchTMDB<TMDBMediaResult>(`/trending/${type}/${timeWindow}`),
@@ -263,7 +297,7 @@ export const tmdb = {
 
     getPersonCombinedCredits: (id: string) => fetchTMDB<TMDBPersonCredits>(`/person/${id}/combined_credits`),
 
-    getExternalIds: (type: "movie" | "tv", id: string) => fetchTMDB<TMDBExternalIds>(`/${type}/${id}/external_ids`),
+    getExternalIds: (type: "movie" | "tv", id: string) => fetchTMDB<TMDBExternalIds>(`/${tmdbPath(type, id)}/external_ids`),
 
     getSeasonDetails: (seriesId: string, seasonNumber: number) =>
         fetchTMDB<TMDBSeasonDetails>(`/tv/${seriesId}/season/${seasonNumber}`),
@@ -277,5 +311,5 @@ export const tmdb = {
         ),
 
     getWatchProviders: (type: "movie" | "tv", id: string) =>
-        fetchTMDB<TMDBWatchProviders>(`/${type}/${id}/watch/providers`),
+        fetchTMDB<TMDBWatchProviders>(`/${tmdbPath(type, id)}/watch/providers`),
 };

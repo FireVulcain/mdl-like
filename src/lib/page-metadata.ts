@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { fetchTMDB, type TMDBMedia } from "@/lib/tmdb";
+import { fetchTmdbTitle } from "@/lib/tmdb";
 import { mdlTitleFromLink } from "@/lib/kuryana";
 import { prisma } from "@/lib/prisma";
 
@@ -32,8 +32,8 @@ function summarize(text: string | null | undefined, limit = 160): string | undef
  *
  * getDetails answers this too, but it also maps credits, recommendations,
  * images, videos and ratings — measured at roughly 60ms of pure CPU to produce
- * one string. The requests here are byte-identical to the ones the page makes,
- * so React's per-request memoization returns the same response object and only
+ * one string. The requests here are the very ones the page makes (both go
+ * through fetchTmdbTitle), so React's per-request memoization returns the same response object and only
  * the mapping is skipped.
  */
 async function mediaBasics(id: string): Promise<{ title: string; year: string; synopsis: string } | null> {
@@ -43,19 +43,7 @@ async function mediaBasics(id: string): Promise<{ title: string; year: string; s
 
     if (source === "mdl") return mdlBasics(externalId);
 
-    const params = {
-        append_to_response: "credits,recommendations,images,content_ratings,videos",
-        include_image_language: "en,null",
-    };
-    let details: TMDBMedia;
-    try {
-        details = await fetchTMDB<TMDBMedia>(`/tv/${externalId}`, params);
-    } catch {
-        details = await fetchTMDB<TMDBMedia>(`/movie/${externalId}`, {
-            append_to_response: "credits,recommendations,images,release_dates,videos",
-            include_image_language: "en,null",
-        });
-    }
+    const { details } = await fetchTmdbTitle(externalId);
     return {
         title: details.title || details.name || "",
         year: (details.release_date || details.first_air_date || "").split("-")[0],

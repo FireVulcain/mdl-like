@@ -1,11 +1,12 @@
-import { tmdb, TMDBMedia, TMDBPersonSearchResult, TMDB_CONFIG, fetchTMDB } from "@/lib/tmdb";
+import { tmdb, TMDBMedia, TMDBPersonSearchResult, TMDB_CONFIG, fetchTmdbTitle } from "@/lib/tmdb";
+import { toTmdbExternalId } from "@/lib/tmdb-id";
 import { kuryanaSearch, kuryanaGetTop, kuryanaGetDetails, kuryanaGetCast, parseMdlWatchers, KuryanaTopCountry, KuryanaTopSelection, KuryanaChineseShow, KuryanaChineseTopResult, mdlFullSizeImage, mdlAiredRange } from "@/lib/kuryana";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 
 
 export type UnifiedMedia = {
-    id: string; // Unified: "tmdb-123" or "mdl-456"
+    id: string; // Unified: "tmdb-123", "tmdb-movie-123" (see lib/tmdb-id) or "mdl-456"
     externalId: string;
     source: "TMDB" | "MDL";
     type: "MOVIE" | "TV";
@@ -129,8 +130,8 @@ export const mediaService = {
         const mediaResults: UnifiedMedia[] = tmdbResults.results
             .filter((item): item is TMDBMedia & { media_type: "movie" | "tv" } => item.media_type === "movie" || item.media_type === "tv")
             .map((item) => ({
-                id: `tmdb-${item.id}`,
-                externalId: item.id.toString(),
+                id: `tmdb-${toTmdbExternalId(item.media_type, item.id)}`,
+                externalId: toTmdbExternalId(item.media_type, item.id),
                 source: "TMDB" as "TMDB" | "MDL",
                 type: (item.media_type === "movie" ? "MOVIE" : "TV") as "MOVIE" | "TV",
                 title: item.title || item.name || "Unknown",
@@ -212,8 +213,8 @@ export const mediaService = {
         const media: UnifiedMedia[] = tmdbResults.results
             .filter((item): item is TMDBMedia & { media_type: "movie" | "tv" } => item.media_type === "movie" || item.media_type === "tv")
             .map((item) => ({
-                id: `tmdb-${item.id}`,
-                externalId: item.id.toString(),
+                id: `tmdb-${toTmdbExternalId(item.media_type, item.id)}`,
+                externalId: toTmdbExternalId(item.media_type, item.id),
                 source: "TMDB" as "TMDB" | "MDL",
                 type: (item.media_type === "movie" ? "MOVIE" : "TV") as "MOVIE" | "TV",
                 title: item.title || item.name || "Unknown",
@@ -255,22 +256,7 @@ export const mediaService = {
 
         if (source === "tmdb") {
             try {
-                let details: TMDBMedia;
-                let type: "tv" | "movie" = "tv";
-
-                try {
-                    // append_to_response for credits, recommendations, images, content_ratings, videos
-                    details = await fetchTMDB<TMDBMedia>(`/tv/${externalId}`, {
-                        append_to_response: "credits,aggregate_credits,recommendations,images,content_ratings,videos",
-                        include_image_language: "en,null",
-                    });
-                } catch (e) {
-                    details = await fetchTMDB<TMDBMedia>(`/movie/${externalId}`, {
-                        append_to_response: "credits,recommendations,images,release_dates,videos",
-                        include_image_language: "en,null",
-                    });
-                    type = "movie";
-                }
+                const { type, details } = await fetchTmdbTitle(externalId);
 
                 // Helper for content rating
                 const getRating = () => {
@@ -325,8 +311,8 @@ export const mediaService = {
                 }
 
                 return {
-                    id: `tmdb-${details.id}`,
-                    externalId: details.id.toString(),
+                    id: `tmdb-${toTmdbExternalId(type, details.id)}`,
+                    externalId: toTmdbExternalId(type, details.id),
                     source: "TMDB" as "TMDB" | "MDL",
                     type: (type === "movie" ? "MOVIE" : "TV") as "MOVIE" | "TV",
                     title: details.title || details.name || "Unknown",
@@ -393,8 +379,8 @@ export const mediaService = {
 
                     // Map Recommendations
                     recommendations: details.recommendations?.results?.slice(0, 6).map((item) => ({
-                        id: `tmdb-${item.id}`,
-                        externalId: item.id.toString(),
+                        id: `tmdb-${toTmdbExternalId(item.media_type ?? type, item.id)}`,
+                        externalId: toTmdbExternalId(item.media_type ?? type, item.id),
                         source: "TMDB" as "TMDB" | "MDL",
                         type: (item.media_type === "movie" || (!item.media_type && type === "movie") ? "MOVIE" : "TV") as "MOVIE" | "TV",
                         title: item.title || item.name || "Unknown",
@@ -500,8 +486,8 @@ export const mediaService = {
             return tmdbResults.results
                 .filter((item) => item.media_type === "movie" || item.media_type === "tv")
                 .map((item) => ({
-                    id: `tmdb-${item.id}`,
-                    externalId: item.id.toString(),
+                    id: `tmdb-${toTmdbExternalId(item.media_type!, item.id)}`,
+                    externalId: toTmdbExternalId(item.media_type!, item.id),
                     source: "TMDB" as "TMDB" | "MDL",
                     type: (item.media_type === "movie" ? "MOVIE" : "TV") as "MOVIE" | "TV",
                     title: item.title || item.name || "Unknown",

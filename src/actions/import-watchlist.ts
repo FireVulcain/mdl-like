@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/session";
 import { revalidatePath } from "next/cache";
+import { isTmdbFilm, toTmdbExternalId } from "@/lib/tmdb-id";
 
 type ImportItem = {
     title?: string | null;
@@ -48,12 +49,17 @@ export async function importWatchlist(rawItems: unknown[]): Promise<{
         }
 
         const mediaType = item.type ?? "TV";
+        // Files exported before films were prefixed carry their bare number
+        const externalId =
+            item.source === "TMDB" && mediaType === "MOVIE" && !isTmdbFilm(item.externalId)
+                ? toTmdbExternalId("movie", item.externalId)
+                : item.externalId;
         const season = item.season ?? 1;
         const status = VALID_STATUSES.has(item.status ?? "") ? (item.status as string) : "Plan to Watch";
 
         try {
             const existing = await prisma.userMedia.findFirst({
-                where: { userId, externalId: item.externalId, source: item.source, season },
+                where: { userId, externalId, source: item.source, season },
             });
 
             if (existing) {
@@ -64,7 +70,7 @@ export async function importWatchlist(rawItems: unknown[]): Promise<{
             await prisma.userMedia.create({
                 data: {
                     userId,
-                    externalId: item.externalId,
+                    externalId,
                     source: item.source,
                     mediaType,
                     status,

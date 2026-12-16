@@ -2,13 +2,14 @@
 
 import { prisma } from "@/lib/prisma";
 import { tmdb, TMDB_CONFIG, TMDBMedia } from "@/lib/tmdb";
+import { toTmdbExternalId } from "@/lib/tmdb-id";
 import { kuryanaGetDetails, kuryanaGetCast, parseMdlWatchers, mdlAiredRange } from "@/lib/kuryana";
 import { Prisma } from "@prisma/client";
 import { MdlCast } from "@/lib/mdl-data";
 import { normalizeMdlCast } from "@/lib/mdl-cast";
 
 export interface TmdbSearchResult {
-    externalId: string; // TMDB numeric ID as string
+    externalId: string; // see lib/tmdb-id
     title: string;
     year: string;
     poster: string | null;
@@ -23,7 +24,7 @@ export async function searchTmdbDramas(query: string): Promise<TmdbSearchResult[
     return (result.results.filter((item) => item.media_type === "tv" || item.media_type === "movie") as TMDBMedia[])
         .slice(0, 12)
         .map((item) => ({
-            externalId: item.id.toString(),
+            externalId: toTmdbExternalId(item.media_type === "movie" ? "movie" : "tv", item.id),
             title: (item.title || item.name) ?? "Unknown",
             year: ((item.release_date || item.first_air_date) ?? "").slice(0, 4),
             poster: item.poster_path ? TMDB_CONFIG.w342Image(item.poster_path) : null,

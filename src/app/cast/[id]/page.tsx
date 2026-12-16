@@ -10,6 +10,7 @@ import type { WatchMark } from "@/lib/watch-mark";
 import { Badge } from "@/components/ui/badge";
 import type { TMDBPerson, TMDBPersonCredits } from "@/lib/tmdb";
 import { getPersonData, getMdlRatingsForTmdbIds } from "@/actions/person";
+import { toTmdbExternalId } from "@/lib/tmdb-id";
 import { getWatchlistMarks } from "@/actions/user-media";
 import { StickySidebar } from "@/components/media/sticky-sidebar";
 import { BiographyExpander } from "@/components/media/biography-expander";
@@ -72,7 +73,7 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                 setWatchMarks(new Map(watchlistMarks));
                 // Batch-fetch MDL ratings for all credits
                 if (data.credits?.cast) {
-                    const tmdbIds = [...new Set(data.credits.cast.map((c) => String(c.id)))];
+                    const tmdbIds = [...new Set(data.credits.cast.map((c) => toTmdbExternalId(c.media_type, c.id)))];
                     const ratings = await getMdlRatingsForTmdbIds(tmdbIds);
                     setMdlRatings(ratings);
                 }
@@ -328,8 +329,8 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                                         <CreditCard
                                             key={`series-${credit.id}-${credit.character}`}
                                             credit={credit}
-                                            mark={watchMarks.get(String(credit.id))}
-                                            mdlRating={mdlRatings[String(credit.id)]}
+                                            mark={watchMarks.get(toTmdbExternalId(credit.media_type, credit.id))}
+                                            mdlRating={mdlRatings[toTmdbExternalId(credit.media_type, credit.id)]}
                                         />
                                     ))}
                                 </div>
@@ -350,8 +351,8 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                                         <CreditCard
                                             key={`movie-${credit.id}-${credit.character}`}
                                             credit={credit}
-                                            mark={watchMarks.get(String(credit.id))}
-                                            mdlRating={mdlRatings[String(credit.id)]}
+                                            mark={watchMarks.get(toTmdbExternalId(credit.media_type, credit.id))}
+                                            mdlRating={mdlRatings[toTmdbExternalId(credit.media_type, credit.id)]}
                                         />
                                     ))}
                                 </div>
@@ -372,7 +373,7 @@ export default function CastProfilePage({ params }: { params: Promise<{ id: stri
                                         <CreditCard
                                             key={`tv-${credit.id}-${credit.character}`}
                                             credit={credit}
-                                            mark={watchMarks.get(String(credit.id))}
+                                            mark={watchMarks.get(toTmdbExternalId(credit.media_type, credit.id))}
                                         />
                                     ))}
                                 </div>
@@ -410,7 +411,7 @@ interface CreditCardProps {
 function CreditCard({ credit, mark, mdlRating }: CreditCardProps) {
     const title = credit.title || credit.name || "Unknown";
     const year = (credit.release_date || credit.first_air_date || "").slice(0, 4);
-    const mediaId = `tmdb-${credit.id}`;
+    const mediaId = `tmdb-${toTmdbExternalId(credit.media_type, credit.id)}`;
     const countryCode = credit.origin_country?.[0] || "";
 
     return (

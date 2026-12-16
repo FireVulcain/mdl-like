@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ExternalLink, Link2 } from "lucide-react";
 import { mediaService } from "@/services/media.service";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getUserMedia, getWatchlistMarks } from "@/actions/user-media";
 import { getViewPreferences, getDisplayPreferences } from "@/actions/preferences";
 import { AddToListButton } from "@/components/add-to-list-button";
@@ -65,6 +65,10 @@ export default async function MediaPage({ params, searchParams }: { params: Prom
     if (!media) {
         notFound();
     }
+
+    // A film reached by its bare number (an older link): its watchlist row, MDL
+    // link and sub-pages are all under the prefixed id.
+    if (media.source === "TMDB" && media.id !== id) redirect(`/media/${media.id}`);
 
     // Spoiler-free mode: never surface upcoming episode names
     const spoilerSafe = <T extends { name?: string } | null | undefined>(ep: T): T =>
