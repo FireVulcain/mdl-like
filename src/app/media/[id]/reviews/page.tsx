@@ -77,7 +77,7 @@ export default async function ReviewsPage({ params }: { params: Promise<{ id: st
 
     return (
         <div className="min-h-screen bg-linear-to-b">
-            <div className="container py-8 space-y-8 m-auto max-w-3xl">
+            <div className="container py-8 space-y-8 m-auto max-w-3xl px-4">
                 {/* Header — renders immediately */}
                 <div className="space-y-4">
                     <Link href={`/media/${id}`} className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">

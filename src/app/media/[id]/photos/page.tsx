@@ -72,7 +72,7 @@ export default async function PhotosPage({
 
     return (
         <div className="min-h-screen bg-linear-to-b ">
-            <div className="container py-8 space-y-8 m-auto">
+            <div className="container py-8 space-y-8 m-auto px-4 md:px-6">
                 {/* Header */}
                 <div className="space-y-4">
                     <Link href={`/media/${id}`} className="inline-flex items-center text-sm text-blue-400 hover:text-blue-300 transition-colors">

@@ -422,6 +422,19 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Tailwind's container caps itself at the last breakpoint passed: 640px from
+   640 to 767, 768px from 768 to 1023. An unfolded phone is 669 wide upright
+   and 951 on its side (iPhone Duo inner screen, Xcode simulator profile), so
+   the 951 view got a 768px page between two empty bands, and the header could
+   no longer hold its nav and search. Below 1024 the page now takes the whole
+   width; its own padding gives the margin. From 1024 up nothing changes, and a
+   page's own max-w-* still wins, since utilities come after the container. */
+@utility container {
+    @media (min-width: 40rem) and (max-width: 63.98rem) {
+        max-width: none;
+    }
+}
+
 @utility scrollbar-hide {
     scrollbar-width: none;
     -ms-overflow-style: none;

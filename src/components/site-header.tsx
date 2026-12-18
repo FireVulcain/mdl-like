@@ -110,6 +110,16 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
         }
     }, [pathname]);
 
+    // The search bar exists only below 1024. Left open while the window grows
+    // past it, the bar would vanish and leave the logo, nav and actions faded
+    // out behind it: an empty header.
+    useEffect(() => {
+        const wide = window.matchMedia("(min-width: 1024px)");
+        const close = () => { if (wide.matches) setMobileSearchOpen(false); };
+        wide.addEventListener("change", close);
+        return () => wide.removeEventListener("change", close);
+    }, []);
+
     const navItems = [
         { name: "Home", href: "/" },
         { name: "Dramas", href: "/dramas?category=popular&country=KR&sort=vote_average.desc", activePath: "/dramas" },
@@ -122,7 +132,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
         <header className={cn("fixed top-0 left-0 right-0 z-50 w-full transition-all duration-500 ease-in-out px-4", scrolled ? "py-2" : "py-4")}>
             <div
                 className={cn(
-                    "relative container mx-auto flex h-16 items-center justify-between gap-4 px-6 rounded-2xl transition-all duration-500",
+                    "relative container mx-auto flex h-16 items-center justify-between gap-4 px-6 md:gap-3 md:px-4 lg:gap-4 lg:px-6 rounded-2xl transition-all duration-500",
                     scrolled
                         ? "bg-[var(--header-scrolled)] backdrop-blur-xl border border-line-strong shadow-2xl shadow-black/20 h-14"
                         : hasHeroBackdrop
@@ -138,7 +148,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                             animate={{ clipPath: "inset(0 0 0 0%)" }}
                             exit={{ clipPath: "inset(0 0 0 100%)" }}
                             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                            className="absolute inset-0 flex items-center gap-2 px-4 xl:hidden rounded-2xl overflow-hidden"
+                            className="absolute inset-0 flex items-center gap-2 px-4 lg:hidden rounded-2xl overflow-hidden"
                         >
                             <motion.div
                                 className="flex-1 min-w-0"
@@ -176,7 +186,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                 </Link>
 
                 {/* Navigation */}
-                <nav className="hidden lg:flex shrink-0 items-center gap-1 bg-surface-2 p-1 rounded-xl">
+                <nav className={cn("hidden md:flex shrink-0 items-center gap-0.5 lg:gap-1 bg-surface-2 p-1 rounded-xl transition-opacity duration-100", mobileSearchOpen && "opacity-0 pointer-events-none")}>
                     {navItems.map((item) => {
                         const isActive = pathname === (item.activePath ?? item.href);
                         return (
@@ -184,7 +194,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                                 key={item.href}
                                 href={item.href}
                                 className={cn(
-                                    "relative px-4 py-1.5 text-sm font-semibold transition-colors rounded-lg",
+                                    "relative px-2.5 lg:px-4 py-1.5 text-sm font-semibold transition-colors rounded-lg",
                                     isActive ? "text-fg" : "text-muted-foreground hover:text-fg",
                                 )}
                             >
@@ -204,7 +214,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                             href={mdlProfileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex items-center gap-1.5 px-4 py-1.5 text-sm font-semibold text-muted-foreground hover:text-fg transition-colors rounded-lg"
+                            className="flex items-center gap-1.5 px-2.5 lg:px-4 py-1.5 text-sm font-semibold text-muted-foreground hover:text-fg transition-colors rounded-lg"
                         >
                             MDL
                             <ExternalLink className="h-3 w-3" />
@@ -213,8 +223,8 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                 </nav>
 
                 {/* Search & Actions */}
-                <div className={cn("flex min-w-0 items-center gap-4 flex-1 lg:flex-initial justify-end transition-opacity duration-100", mobileSearchOpen && "opacity-0 pointer-events-none")}>
-                    <div className="hidden xl:block w-full min-w-0 max-w-xs group relative">
+                <div className={cn("flex items-center gap-4 md:gap-2 lg:gap-4 flex-1 md:flex-none lg:flex-initial lg:min-w-0 justify-end transition-opacity duration-100", mobileSearchOpen && "opacity-0 pointer-events-none")}>
+                    <div className="hidden sm:block md:hidden lg:block w-full min-w-0 max-w-xs group relative">
                         <div className="absolute -inset-1 bg-linear-to-r from-primary to-purple-600 rounded-xl blur opacity-0 group-hover:opacity-20 transition duration-500" />
                         <Suspense fallback={<div className="h-10 w-full bg-muted/20 rounded-xl animate-pulse" />}>
                             <SearchInput paletteShortcut={paletteShortcut} />
@@ -345,10 +355,11 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                         </AnimatePresence>
                     </div>
 
-                    {/* Mobile Search Button */}
+                    {/* Search button, wherever the inline field is not shown: on
+                        phones, and from 768 to 1023 where the nav takes its room. */}
                     <button
                         onClick={() => setMobileSearchOpen(true)}
-                        className="cursor-pointer xl:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
+                        className="cursor-pointer sm:hidden md:block lg:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
                         aria-label="Search"
                     >
                         <Search className="h-5 w-5 text-fg" />
@@ -357,7 +368,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                     {/* Mobile Menu Button */}
                     <button
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        className="cursor-pointer lg:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
+                        className="cursor-pointer md:hidden p-2 rounded-xl bg-surface-2 border border-line-strong hover:bg-surface-4 transition-colors"
                         aria-label="Toggle menu"
                     >
                         {mobileMenuOpen ? <X className="h-5 w-5 text-fg" /> : <Menu className="h-5 w-5 text-fg" />}
@@ -371,7 +382,7 @@ export function SiteHeader({ userId, mdlProfileUrl, paletteShortcut }: { userId?
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
-                    className="container mx-auto mt-2 px-4 lg:hidden"
+                    className="container mx-auto mt-2 px-4 md:hidden"
                 >
                     <div className="bg-panel/95 backdrop-blur-xl border border-line-strong rounded-2xl p-4 shadow-2xl shadow-black/40">
                         {/* Mobile Navigation */}

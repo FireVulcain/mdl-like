@@ -3,7 +3,7 @@ import { Line } from "@/components/skeleton-parts";
 
 export default function Loading() {
     return (
-        <div className="container py-8 space-y-8 m-auto">
+        <div className="container py-8 space-y-8 m-auto px-4 md:px-6">
             <div className="space-y-2">
                 <Line w="30%" h={30} />
                 <Line w={150} h={14} />

@@ -34,7 +34,7 @@ export default async function PersonPhotosPage({
 
     return (
         <div className="min-h-screen">
-            <div className="container py-8 space-y-8 m-auto">
+            <div className="container py-8 space-y-8 m-auto px-4 md:px-6">
                 <div className="space-y-4">
                     <Link
                         href={`/people/${slug}`}

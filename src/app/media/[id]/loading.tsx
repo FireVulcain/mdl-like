@@ -28,9 +28,9 @@ export default function Loading() {
                 <div className="h-full w-full animate-pulse bg-linear-to-br from-surface-3 to-surface-2" />
             </div>
 
-            <div className="container relative -top-20 z-10 md:grid md:gap-8 md:grid-cols-[300px_1fr] m-auto pb-20 px-4 md:px-6">
+            <div className="container relative -top-20 z-10 md:grid md:gap-6 md:grid-cols-[260px_1fr] lg:gap-8 lg:grid-cols-[300px_1fr] m-auto pb-20 px-4 md:px-6">
                 {/* Mobile header: poster beside the title and the status bar */}
-                <div className="grid grid-cols-[110px_1fr] gap-3 mb-4 md:hidden">
+                <div className="grid grid-cols-[110px_1fr] gap-3 sm:grid-cols-[150px_1fr] sm:gap-5 mb-4 md:hidden">
                     <div className={`aspect-2/3 rounded-lg ${pulse}`} />
                     <div className="flex flex-col gap-2 py-0.5">
                         <Line w="75%" h={18} />
