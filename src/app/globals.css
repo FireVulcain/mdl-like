@@ -502,61 +502,66 @@
     box-shadow: 0 0 0 3px var(--color-sky-400);
 }
 
-/* The filter dock of /dramas. Dark blue in both themes: it lies over a wall of
-   posters, which is neither dark nor light, so it goes by the pictures and not
-   by the page. The site's own tokens are set again here, so that whatever is
-   put in it is written the same way as anywhere else. */
+/* The filter dock of /dramas. The ground is the one the site gives to whatever
+   opens over the page, so it belongs to the page it floats on; opaque, since
+   what passes under it is a wall of posters. */
 .filter-dock {
-    --dock: #0f1a33;
-    --fg: #ffffff;
-    --fg-soft: #dbe1ec;
-    --fg-muted: #a7b1c6;
-    --fg-dim: #7f8ca7;
-    --surface-2: rgb(255 255 255 / 0.07);
-    --surface-3: rgb(255 255 255 / 0.11);
-    --line: rgb(255 255 255 / 0.12);
-    --c-mdl: #38bdf8;
-    --c-dropped: #fb7185;
+    --dock: var(--panel);
+    /* A step up from the site's: lists and captions are read here at 12 and
+       13px, on a ground lighter than the page */
+    --fg-muted: #aeb4c0;
+    --fg-dim: #818999;
     background: var(--dock);
     color: var(--fg);
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 18px 40px -12px rgb(0 0 0 / 0.6);
+    box-shadow: 0 0 0 1px var(--line-strong), 0 18px 40px -12px rgb(0 0 0 / 0.6);
+}
+:root.light .filter-dock {
+    --fg-muted: #4b5566;
+    --fg-dim: #6b7485;
+    box-shadow: 0 0 0 1px var(--line), 0 18px 40px -12px rgb(15 20 30 / 0.28);
 }
 /* Its menus are of the same stuff, and cast no shadow on the bar below them. */
 .filter-dock .filter-dock {
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11);
+    box-shadow: 0 0 0 1px var(--line-strong);
 }
 
 /* Its two-handle ruler. The handle is drawn smaller than the box that takes the
-   pointer, which has to be wide enough for a thumb to find. */
+   pointer, which has to be wide enough for a thumb to find: the border is the
+   part of the box that does not show. */
 .ruler-thumb {
-    --grip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='24'%3E%3Crect width='6' height='24' rx='3' fill='%23fff'/%3E%3C/svg%3E");
     pointer-events: none;
 }
 .ruler-thumb::-webkit-slider-thumb {
     pointer-events: auto;
     appearance: none;
+    box-sizing: border-box;
     height: 2.5rem;
     width: 1.5rem;
-    background: var(--grip) center no-repeat;
+    border: solid transparent;
+    border-width: 0.5rem 0.5625rem;
+    border-radius: 0.75rem;
+    background: var(--fg) padding-box;
     cursor: ew-resize;
 }
 .ruler-thumb::-moz-range-thumb {
     pointer-events: auto;
+    box-sizing: border-box;
     height: 2.5rem;
     width: 1.5rem;
-    border: 0;
-    border-radius: 0;
-    background: var(--grip) center no-repeat;
+    border: solid transparent;
+    border-width: 0.5rem 0.5625rem;
+    border-radius: 0.75rem;
+    background: var(--fg) padding-box;
     cursor: ew-resize;
 }
 .ruler-thumb:focus-visible {
     outline: none;
 }
 .ruler-thumb:focus-visible::-webkit-slider-thumb {
-    filter: drop-shadow(0 0 3px var(--c-mdl)) drop-shadow(0 0 1px var(--c-mdl));
+    background-color: var(--c-mdl);
 }
 .ruler-thumb:focus-visible::-moz-range-thumb {
-    filter: drop-shadow(0 0 3px var(--c-mdl)) drop-shadow(0 0 1px var(--c-mdl));
+    background-color: var(--c-mdl);
 }
 
 /* Content-visibility optimization for long lists (10x faster initial render) */

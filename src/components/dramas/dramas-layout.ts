@@ -16,7 +16,7 @@ export const barWidth = "container mx-auto";
 export const listWidth = "container mx-auto max-w-7xl";
 
 /**
- * The filter dock: a dark blue bar at the other end of the screen from the header.
+ * The filter dock: the header's colour at the other end of the screen, opaque.
  * Full width below 900px. From there its width is fixed, so that it does not
  * shift under the pointer each time a filter reads longer or shorter.
  * --keyboard is set while an on-screen keyboard covers the bottom.
