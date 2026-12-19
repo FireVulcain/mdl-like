@@ -99,7 +99,7 @@ function useFilterParams(current: DramasParams) {
     return { params: busy ? wanted : current, busy, go };
 }
 
-// One rule for everything that can be picked: white ground and black ink when it
+// One rule for everything that can be picked: white ground and dark ink when it
 // is in, plain grey ink when it is not
 const pick = (active: boolean) =>
     cn("cursor-pointer transition-colors duration-150", active ? "bg-fg text-(--dock)" : "text-fg-muted hover:bg-surface-3 hover:text-fg");
