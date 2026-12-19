@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Search, X, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Loader2, Minus, Search, X } from "lucide-react";
+import type { TagRef } from "@/lib/dramas-filters";
 
 interface TagResult {
     id: number;
@@ -10,263 +10,190 @@ interface TagResult {
     description: string;
 }
 
-interface Props {
-    activeTagId?: string;
-    activeTagName?: string;
-    activeTagExcludeId?: string;
-    activeTagExcludeName?: string;
-    // The current exclusions come from Settings defaults, not the URL
-    excludedAreDefaults?: boolean;
-    // Settings defaults exist for this page — an empty list must be pinned
-    // in the URL (no_defaults=1) or they would silently reapply
-    hasBrowseDefaults?: boolean;
-}
-
-type TagRef = { id: string; name: string };
-
-// tag_exclude is a comma-separated id list; names travel in tag_exclude_name
-// joined with "|" (tag names can contain commas — legacy ", " links still parse
-// as long as no name contains a comma, else ids stand in as labels).
-function parseExcluded(ids?: string, names?: string): TagRef[] {
-    const idList = ids?.split(",").filter(Boolean) ?? [];
-    if (idList.length === 0) return [];
-    let nameList = names?.split("|").filter(Boolean) ?? [];
-    if (nameList.length !== idList.length && names?.includes(", ")) {
-        nameList = names.split(", ").filter(Boolean);
-    }
-    return idList.map((id, i) => ({ id, name: nameList[i]?.trim() || `#${id}` }));
-}
-
+/**
+ * One theme to include, any number to exclude.
+ *
+ * Holds the search only. The selection belongs to the dock, which writes it to
+ * the URL: every change here hands over the whole new selection.
+ */
 export function TagSearchFilter({
-    activeTagId,
-    activeTagName,
-    activeTagExcludeId,
-    activeTagExcludeName,
-    excludedAreDefaults = false,
-    hasBrowseDefaults = false,
-}: Props) {
-    const router = useRouter();
-    const searchParams = useSearchParams();
+    include,
+    excluded,
+    fromSettings,
+    aside,
+    onChange,
+}: {
+    include: TagRef | null;
+    excluded: TagRef[];
+    /** The exclusions come from Settings, not from the URL */
+    fromSettings: boolean;
+    /** Sits across from the selection */
+    aside?: React.ReactNode;
+    onChange: (include: TagRef | null, excluded: TagRef[]) => void;
+}) {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<TagResult[]>([]);
+    const [results, setResults] = useState<TagResult[] | null>(null);
     const [loading, setLoading] = useState(false);
-    const [open, setOpen] = useState(false);
-    const containerRef = useRef<HTMLDivElement>(null);
 
-    const excluded = parseExcluded(activeTagExcludeId, activeTagExcludeName);
-
-    // Debounced fetch
-    useEffect(() => {
-        if (query.length < 2) {
-            setResults([]);
-            setOpen(false);
-            return;
+    const search = (text: string) => {
+        setQuery(text);
+        if (text.length < 2) {
+            setResults(null);
+            setLoading(false);
         }
+    };
+
+    // Debounced fetch. An answer that comes back after the text has moved on is
+    // dropped, or a slow first search would overwrite a fast second one.
+    useEffect(() => {
+        if (query.length < 2) return;
+        let stale = false;
         const timer = setTimeout(async () => {
             setLoading(true);
+            let found: TagResult[] = [];
             try {
                 const res = await fetch(`/api/tags/search?q=${encodeURIComponent(query)}`);
-                const data: TagResult[] = await res.json();
-                setResults(data);
-                setOpen(true);
+                found = await res.json();
             } catch {
-                setResults([]);
-            } finally {
-                setLoading(false);
+                // An unreachable scraper reads as no match
             }
+            if (stale) return;
+            setResults(found);
+            setLoading(false);
         }, 300);
-        return () => clearTimeout(timer);
+        return () => {
+            stale = true;
+            clearTimeout(timer);
+        };
     }, [query]);
 
-    // Close dropdown on outside click
-    useEffect(() => {
-        function onClickOutside(e: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener("mousedown", onClickOutside);
-        return () => document.removeEventListener("mousedown", onClickOutside);
-    }, []);
+    const without = (id: string) => excluded.filter((t) => t.id !== id);
 
-    function pushWithExcluded(params: URLSearchParams, list: TagRef[]) {
-        if (list.length > 0) {
-            params.set("tag_exclude", list.map((t) => t.id).join(","));
-            params.set("tag_exclude_name", list.map((t) => t.name).join("|"));
-            params.delete("no_defaults");
-        } else {
-            params.delete("tag_exclude");
-            params.delete("tag_exclude_name");
-            // Pin the empty list, otherwise Settings defaults would reapply
-            if (hasBrowseDefaults) params.set("no_defaults", "1");
-            else params.delete("no_defaults");
-        }
-        params.set("page", "1");
-        router.push(`/dramas?${params.toString()}`);
-    }
+    const includeTag = (tag: TagRef) => {
+        onChange(tag, without(tag.id));
+        search("");
+    };
+    // Appends to the list; an excluded tag can't stay included
+    const excludeTag = (tag: TagRef) => {
+        onChange(include?.id === tag.id ? null : include, [...without(tag.id), tag]);
+        search("");
+    };
 
-    function selectTag(tag: TagResult, exclude = false) {
-        const params = new URLSearchParams(searchParams.toString());
-        if (exclude) {
-            // Append to the exclusion list (dedupe); an excluded tag can't stay included
-            if (params.get("tag") === String(tag.id)) {
-                params.delete("tag");
-                params.delete("tag_name");
-            }
-            const next = excluded.some((t) => t.id === String(tag.id))
-                ? excluded
-                : [...excluded, { id: String(tag.id), name: tag.name }];
-            pushWithExcluded(params, next);
-        } else {
-            // Single include tag; drop it from the exclusion list if present
-            params.set("tag", String(tag.id));
-            params.set("tag_name", tag.name);
-            pushWithExcluded(params, excluded.filter((t) => t.id !== String(tag.id)));
-        }
-        setQuery("");
-        setOpen(false);
-    }
-
-    function removeExcluded(id: string) {
-        const params = new URLSearchParams(searchParams.toString());
-        pushWithExcluded(params, excluded.filter((t) => t.id !== id));
-    }
-
-    function excludeCurrentInclude() {
-        if (!activeTagId || !activeTagName) return;
-        const params = new URLSearchParams(searchParams.toString());
-        params.delete("tag");
-        params.delete("tag_name");
-        pushWithExcluded(params, [...excluded.filter((t) => t.id !== activeTagId), { id: activeTagId, name: activeTagName }]);
-    }
-
-    function includeExcluded(tag: TagRef) {
-        const params = new URLSearchParams(searchParams.toString());
-        params.set("tag", tag.id);
-        params.set("tag_name", tag.name);
-        pushWithExcluded(params, excluded.filter((t) => t.id !== tag.id));
-    }
-
-    function clearInclude() {
-        const params = new URLSearchParams(searchParams.toString());
-        params.delete("tag");
-        params.delete("tag_name");
-        pushWithExcluded(params, excluded);
-    }
-
-    function clearAll() {
-        const params = new URLSearchParams(searchParams.toString());
-        params.delete("tag");
-        params.delete("tag_name");
-        pushWithExcluded(params, []);
-    }
-
-    const hasActive = !!(activeTagId || excluded.length > 0);
+    const word = "inline-flex h-9 max-w-full items-center rounded-lg text-sm font-medium min-[56.25rem]:h-7.5 min-[56.25rem]:text-[13px]";
+    const name = "h-full min-w-0 cursor-pointer truncate pl-2.5";
+    const side = "flex h-full shrink-0 cursor-pointer items-center pl-1.5 pr-2.5 opacity-60 transition-opacity hover:opacity-100";
+    const icon = "h-3.5 w-3.5";
 
     return (
-        <div className="space-y-2" ref={containerRef}>
-            <div className="flex items-center justify-between">
-                <h4 className="text-[11px] font-semibold text-fg-dim uppercase tracking-wider">Themes / Tags</h4>
-                {hasActive && (
-                    <button onClick={clearAll} className="text-[11px] text-fg-dim hover:text-fg-soft transition-colors cursor-pointer">
-                        Clear
+        <div className="px-1 pb-1.5">
+            {/* 16px on phones: below that, iOS zooms the page into the field */}
+            <label className="flex h-11 items-center gap-2.5 px-2.5 min-[56.25rem]:h-10">
+                {loading ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-fg-dim" />
+                ) : (
+                    <Search className="h-4 w-4 shrink-0 text-fg-dim" />
+                )}
+                <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                    onKeyDown={(e) => {
+                        // First Escape empties the search, the next closes the dock
+                        if (e.key === "Escape" && query) {
+                            e.stopPropagation();
+                            search("");
+                        }
+                    }}
+                    placeholder="Search tags…"
+                    aria-label="Search tags"
+                    autoComplete="off"
+                    className="w-full min-w-0 bg-transparent text-base text-fg outline-none placeholder:text-fg-dim min-[56.25rem]:text-sm"
+                />
+                {query && (
+                    <button
+                        type="button"
+                        onClick={() => search("")}
+                        aria-label="Clear search"
+                        className="-mr-2 shrink-0 cursor-pointer p-2 text-fg-dim transition-colors hover:text-fg"
+                    >
+                        <X className="h-4 w-4" />
                     </button>
                 )}
-            </div>
+            </label>
 
-            {/* Active pills — click a pill to flip include/exclude, × to clear it */}
-            {hasActive && (
-                <div className="flex flex-wrap gap-1.5">
-                    {activeTagId && activeTagName && (
-                        <div className="flex items-center gap-1 w-fit max-w-full">
-                            <button
-                                onClick={excludeCurrentInclude}
-                                title="Click to exclude"
-                                className="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer"
-                            >
-                                {activeTagName}
-                            </button>
-                            <button onClick={clearInclude} className="shrink-0 text-fg-dim hover:text-fg transition-colors cursor-pointer">
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
+            {results && (
+                <div className="mt-1 max-h-[min(13rem,calc(var(--visible,100dvh)_-_9.75rem))] overflow-y-auto overscroll-contain">
+                    {results.length === 0 ? (
+                        <p className="flex h-10 items-center px-2.5 text-sm text-fg-dim">No tags found</p>
+                    ) : (
+                        <ul aria-label="Matching tags" className="flex flex-wrap gap-y-0.5">
+                            {results.map((tag) => {
+                                const ref = { id: String(tag.id), name: tag.name };
+                                return (
+                                    <li key={tag.id} className={`${word} text-fg-soft transition-colors hover:bg-surface-3 hover:text-fg`}>
+                                        <button type="button" onClick={() => includeTag(ref)} title="Click to include" className={`${name} capitalize`}>
+                                            {tag.name}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => excludeTag(ref)}
+                                            title="Exclude this tag"
+                                            aria-label={`Exclude ${tag.name}`}
+                                            className={`${side} hover:text-dropped`}
+                                        >
+                                            <Minus className={icon} />
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
                     )}
-                    {excluded.map((tag) => (
-                        <div key={tag.id} className="flex items-center gap-1 w-fit max-w-full">
-                            <button
-                                onClick={() => includeExcluded(tag)}
-                                title={excludedAreDefaults ? "Default from Settings — click to include" : "Click to include"}
-                                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                                    excludedAreDefaults
-                                        ? "bg-red-500/15 text-red-300 border border-red-500/40 hover:bg-red-500/25"
-                                        : "bg-red-500 text-white hover:bg-red-600"
-                                }`}
-                            >
-                                {tag.name}
-                            </button>
-                            <button
-                                onClick={() => removeExcluded(tag.id)}
-                                title={excludedAreDefaults ? "Remove for this visit (Settings unchanged)" : undefined}
-                                className="shrink-0 text-fg-dim hover:text-fg transition-colors cursor-pointer"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                    ))}
                 </div>
             )}
 
-            {/* Search input */}
-            <div className="relative">
-                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-line-strong bg-surface-2 focus-within:border-line-strong focus-within:bg-surface-3 transition-all">
-                    {loading ? (
-                        <Loader2 className="h-3.5 w-3.5 text-fg-dim shrink-0 animate-spin" />
-                    ) : (
-                        <Search className="h-3.5 w-3.5 text-fg-dim shrink-0" />
-                    )}
-                    <input
-                        type="text"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search tags…"
-                        className="bg-transparent text-xs text-fg-soft placeholder-gray-600 outline-none w-full"
-                    />
-                    {query && (
-                        <button onClick={() => { setQuery(""); setOpen(false); }} className="text-fg-faint hover:text-fg-muted transition-colors shrink-0 cursor-pointer">
-                            <X className="h-3 w-3" />
-                        </button>
-                    )}
-                </div>
-
-                {/* Dropdown */}
-                {open && results.length > 0 && (
-                    <div className="absolute z-30 mt-1 w-full bg-panel/95 backdrop-blur-xl border border-line-strong rounded-lg shadow-2xl shadow-black/40 max-h-52 overflow-y-auto">
-                        {results.map((tag) => (
-                            <div key={tag.id} className="flex items-stretch border-b border-line-soft last:border-0">
+            {/* Click a name to flip include/exclude, × to drop it. The grounds are
+                those of the genres; what Settings leaves out was not picked here
+                and goes without one. Out of the way during a search: over a
+                phone's keyboard there is room for one or the other. */}
+            {!results && (include || excluded.length > 0) && (
+                <div className="mt-1 flex items-end justify-between gap-4 border-t border-line pt-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1">
+                        {include && (
+                            <span className={`${word} bg-fg text-(--dock)`}>
+                                <button type="button" onClick={() => excludeTag(include)} title="Click to exclude" className={name}>
+                                    {include.name}
+                                </button>
+                                <button type="button" onClick={() => onChange(null, excluded)} aria-label={`Remove ${include.name}`} className={side}>
+                                    <X className={icon} />
+                                </button>
+                            </span>
+                        )}
+                        {fromSettings && <span className="px-2.5 text-[13px] text-fg-dim">Left out in Settings</span>}
+                        {excluded.map((tag) => (
+                            <span key={tag.id} className={`${word} ${fromSettings ? "text-dropped" : "bg-dropped text-(--dock)"}`}>
                                 <button
-                                    onClick={() => selectTag(tag, false)}
-                                    className="flex-1 text-left px-3 py-2 text-xs text-fg-soft hover:bg-surface-3 hover:text-fg transition-all capitalize cursor-pointer"
+                                    type="button"
+                                    onClick={() => includeTag(tag)}
+                                    title={fromSettings ? "Default from Settings, click to include" : "Click to include"}
+                                    className={name}
                                 >
                                     {tag.name}
                                 </button>
                                 <button
-                                    onClick={() => selectTag(tag, true)}
-                                    title="Exclude this tag"
-                                    className="px-2 text-fg-faint hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer border-l border-line-soft"
+                                    type="button"
+                                    onClick={() => onChange(include, without(tag.id))}
+                                    title={fromSettings ? "Remove for this visit (Settings unchanged)" : undefined}
+                                    aria-label={`Remove ${tag.name}`}
+                                    className={side}
                                 >
-                                    <X className="h-3 w-3" />
+                                    <X className={icon} />
                                 </button>
-                            </div>
+                            </span>
                         ))}
                     </div>
-                )}
-
-                {open && !loading && results.length === 0 && query.length >= 2 && (
-                    <div className="absolute z-30 mt-1 w-full bg-panel/95 backdrop-blur-xl border border-line-strong rounded-lg shadow-2xl shadow-black/40 px-3 py-2 text-xs text-fg-dim">
-                        No tags found
-                    </div>
-                )}
-            </div>
+                    {aside}
+                </div>
+            )}
         </div>
     );
 }
