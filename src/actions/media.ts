@@ -7,6 +7,7 @@ import { ActivityAction, ActivityActionType } from "@/types/activity";
 import { Prisma } from "@prisma/client";
 import { getCurrentUserId } from "@/lib/session";
 import { kuryanaGetDetails, mdlFullSizeImage} from "@/lib/kuryana";
+import { isSeasonFinished } from "@/lib/format-aired";
 
 // Upsert progress log: within a 30-min window, update the existing entry rather than
 // create a new one. This means a misclick that corrects ep 16 → 15 rewrites the log
@@ -433,11 +434,11 @@ async function getWatchlistForUser(userId: string) {
     const [allMdlRows, allSeasonLinkRows] = await Promise.all([
         prisma.cachedMdlData.findMany({
             where: { tmdbExternalId: { in: uniqueExternalIds } },
-            select: { tmdbExternalId: true, mdlSlug: true, mdlRating: true, tags: true, genres: true, mdlDisabled: true },
+            select: { tmdbExternalId: true, mdlSlug: true, mdlRating: true, tags: true, genres: true, aired: true, mdlDisabled: true },
         }),
         prisma.mdlSeasonLink.findMany({
             where: { tmdbExternalId: { in: uniqueExternalIds } },
-            select: { tmdbExternalId: true, season: true, mdlSlug: true, mdlRating: true },
+            select: { tmdbExternalId: true, season: true, mdlSlug: true, mdlRating: true, aired: true },
         }),
     ]);
     // Blocked shows ("Block MDL") are left out, seasons included: their row
@@ -470,6 +471,8 @@ async function getWatchlistForUser(userId: string) {
     );
     const mdlSlugBySeason = new Map(seasonLinkRows.map((r) => [`${r.tmdbExternalId}-${r.season}`, r.mdlSlug]));
     const mdlRatingBySeason = new Map(seasonLinkRows.map((r) => [`${r.tmdbExternalId}-${r.season}`, r.mdlRating]));
+    const airedByExternalId = new Map(cachedMdlRows.map((r) => [r.tmdbExternalId, r.aired]));
+    const airedBySeason = new Map(seasonLinkRows.map((r) => [`${r.tmdbExternalId}-${r.season}`, r.aired]));
 
     return items
         .map((item) => {
@@ -482,8 +485,13 @@ async function getWatchlistForUser(userId: string) {
                 mdlRatingBySeason.get(seasonKey) ??
                 (item.season <= 1 ? mdlRatingByExternalId.get(item.externalId) : null) ??
                 null;
+            const aired =
+                airedBySeason.get(seasonKey) ??
+                (item.season <= 1 ? airedByExternalId.get(item.externalId) : null) ??
+                null;
             return {
                 ...item,
+                seasonFinished: isSeasonFinished(item, aired),
                 // Optimize backdrop URLs for better performance
                 backdrop: optimizeImageUrl(item.backdrop),
                 // Next episode data is fetched client-side via /api/next-episodes

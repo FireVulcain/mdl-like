@@ -99,6 +99,8 @@ type WatchlistItem = {
     mediaType: string;
     genres: string | null;
     airingStatus: string | null;
+    // Every episode of this season, or the film, is out (computed server-side, MDL dates first)
+    seasonFinished?: boolean;
     nextEpisode?: NextEpisodeData | null;
     seasonAirDate?: string | null;
     mdlSlug?: string | null;
@@ -166,6 +168,8 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
     const [search, setSearch] = useState<string>(() => searchParams.get("q") ?? "");
     const [sortBy, setSortBy] = useState<string>(() => searchParams.get("sort") ?? defaultSort);
     const [filterAiringOnly, setFilterAiringOnly] = useState<boolean>(() => searchParams.get("airing") === "1");
+    // Every episode out — the opposite of Airing, so turning one on turns the other off
+    const [filterFinishedOnly, setFilterFinishedOnly] = useState<boolean>(() => searchParams.get("finished") === "1" && searchParams.get("airing") !== "1");
     // Persisted in user preferences (was localStorage — didn't survive devices)
     const [thumbnailStyle, setThumbnailStyle] = useState<"poster" | "backdrop">(initialThumbnailStyle);
 
@@ -439,6 +443,7 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                 if (!["2010s", "2000s", "Older"].includes(filterYear) && item.year.toString() !== filterYear) return false;
             }
             if (filterAiringOnly && !(item.nextEpisode ?? nextEpisodeMap[`${item.externalId}-${item.season}`])) return false;
+            if (filterFinishedOnly && !item.seasonFinished) return false;
             return true;
         });
 
@@ -504,11 +509,32 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
         }
 
         return result;
-    }, [optimisticItems, filterStatuses, filterCountries, filterGenres, excludeGenres, search, filterYear, filterTheme, filterScore, sortBy, filterAiringOnly, fuse, recInfoById, nextEpisodeMap]);
+    }, [optimisticItems, filterStatuses, filterCountries, filterGenres, excludeGenres, search, filterYear, filterTheme, filterScore, sortBy, filterAiringOnly, filterFinishedOnly, fuse, recInfoById, nextEpisodeMap]);
 
     useEffect(() => {
         setDisplayCount(10);
-    }, [filterStatuses, filterCountries, filterGenres, search, filterYear, filterTheme, filterScore, sortBy, filterAiringOnly]);
+    }, [filterStatuses, filterCountries, filterGenres, search, filterYear, filterTheme, filterScore, sortBy, filterAiringOnly, filterFinishedOnly]);
+
+    // Airing also sorts by next episode, that's what you want to know
+    const toggleAiring = (on: boolean) => {
+        setFilterAiringOnly(on);
+        syncUrl("airing", on ? "1" : null);
+        if (on) {
+            setFilterFinishedOnly(false);
+            syncUrl("finished", null);
+            setSortBy("next-episode-asc");
+            syncUrl("sort", "next-episode-asc");
+        } else if (sortBy === "next-episode-asc") {
+            setSortBy("default");
+            syncUrl("sort", null);
+        }
+    };
+
+    const toggleFinished = (on: boolean) => {
+        if (on && filterAiringOnly) toggleAiring(false);
+        setFilterFinishedOnly(on);
+        syncUrl("finished", on ? "1" : null);
+    };
 
     const toggleStatus = (status: string) => {
         const next = filterStatuses.includes(status) ? filterStatuses.filter((s) => s !== status) : [...filterStatuses, status];
@@ -948,7 +974,7 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
         });
     };
 
-    const activeFilterCount = filterStatuses.length + filterCountries.length + filterGenres.length + excludeGenres.length + (filterYear !== "All" ? 1 : 0) + (filterAiringOnly ? 1 : 0) + (filterTheme ? 1 : 0) + (filterScore ? 1 : 0);
+    const activeFilterCount = filterStatuses.length + filterCountries.length + filterGenres.length + excludeGenres.length + (filterYear !== "All" ? 1 : 0) + (filterAiringOnly ? 1 : 0) + (filterFinishedOnly ? 1 : 0) + (filterTheme ? 1 : 0) + (filterScore ? 1 : 0);
 
     const downloadFile = (content: string, filename: string, mimeType: string) => {
         const blob = new Blob([content], { type: mimeType });
@@ -1251,29 +1277,6 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                                 )}
                             </div>
 
-                        {/* Airing toggle — also sorts by next episode, that's what you want to know */}
-                        <button
-                            onClick={() => {
-                                const next = !filterAiringOnly;
-                                setFilterAiringOnly(next);
-                                syncUrl("airing", next ? "1" : null);
-                                if (next) {
-                                    setSortBy("next-episode-asc");
-                                    syncUrl("sort", "next-episode-asc");
-                                } else if (sortBy === "next-episode-asc") {
-                                    setSortBy("default");
-                                    syncUrl("sort", null);
-                                }
-                            }}
-                            className={`h-9 px-3 rounded-lg flex items-center gap-2 text-sm font-medium transition-all cursor-pointer shrink-0 ${
-                                filterAiringOnly
-                                    ? "bg-surface-4 text-fg"
-                                    : "bg-surface-2 text-fg-muted hover:bg-surface-3 hover:text-fg"
-                            }`}
-                        >
-                            <span>Airing</span>
-                        </button>
-
                         {/* What to watch next */}
                         {!readOnly && (
                             <button
@@ -1365,7 +1368,7 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                             );
                         })()}
 
-                        {/* Year */}
+                        {/* Release: broadcast state and year, one menu so the bar stays short */}
                         {(() => {
                             const yearOptions = [
                                 { value: "All", label: "All Years" },
@@ -1376,8 +1379,17 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                                 { value: "2010s", label: "2010-2019" },
                                 { value: "2000s", label: "2000-2009" },
                             ];
-                            const isActive = filterYear !== "All";
-                            const label = isActive ? (yearOptions.find(o => o.value === filterYear)?.label ?? filterYear) : "Year";
+                            const broadcastOptions = [
+                                { label: "Airing", on: filterAiringOnly, toggle: toggleAiring, title: "Shows with an upcoming episode" },
+                                { label: "Finished", on: filterFinishedOnly, toggle: toggleFinished, title: "Shows with every episode out, and released films" },
+                            ];
+                            // The button names what is on: "Finished · 2024"
+                            const active = [
+                                ...broadcastOptions.filter((o) => o.on).map((o) => o.label),
+                                ...(filterYear !== "All" ? [yearOptions.find((o) => o.value === filterYear)?.label ?? filterYear] : []),
+                            ];
+                            const isActive = active.length > 0;
+                            const label = isActive ? active.join(" · ") : "Release";
                             return (
                                 <div className="relative filter-dropdown shrink-0">
                                     <button
@@ -1390,7 +1402,20 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                                     {showYearFilter && (
                                         <>
                                             <div className="fixed inset-0 z-10" onClick={() => setShowYearFilter(false)} />
-                                            <div className="absolute top-full mt-2 left-0 z-20 bg-panel/95 backdrop-blur-xl border border-line-strong rounded-lg shadow-2xl shadow-black/50 p-2 min-w-36 max-h-72 overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200">
+                                            <div className="absolute top-full mt-2 left-0 z-20 bg-panel/95 backdrop-blur-xl border border-line-strong rounded-lg shadow-2xl shadow-black/50 p-2 min-w-40 max-h-72 overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200">
+                                                <div className="flex gap-1 pb-2 mb-2 border-b border-line-soft">
+                                                    {broadcastOptions.map((opt) => (
+                                                        <button
+                                                            key={opt.label}
+                                                            onClick={() => { opt.toggle(!opt.on); setShowYearFilter(false); }}
+                                                            aria-pressed={opt.on}
+                                                            title={opt.title}
+                                                            className={`flex-1 px-2 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${opt.on ? "bg-surface-4 text-fg" : "bg-surface-2 text-fg-muted hover:bg-surface-4 hover:text-fg"}`}
+                                                        >
+                                                            {opt.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
                                                 {yearOptions.map((opt) => {
                                                     const isSelected = filterYear === opt.value;
                                                     return (
@@ -1577,17 +1602,19 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                     )}
                     {filterAiringOnly && (
                         <button
-                            onClick={() => {
-                                setFilterAiringOnly(false);
-                                syncUrl("airing", null);
-                                if (sortBy === "next-episode-asc") {
-                                    setSortBy("default");
-                                    syncUrl("sort", null);
-                                }
-                            }}
+                            onClick={() => toggleAiring(false)}
                             className="inline-flex items-center gap-1.5 h-6.5 pl-2.5 pr-1.5 rounded-md text-[13px] bg-surface-3 text-fg-soft hover:text-fg transition-colors cursor-pointer group"
                         >
                             Airing
+                            <X className="h-3 w-3 text-fg-dim group-hover:text-fg" />
+                        </button>
+                    )}
+                    {filterFinishedOnly && (
+                        <button
+                            onClick={() => toggleFinished(false)}
+                            className="inline-flex items-center gap-1.5 h-6.5 pl-2.5 pr-1.5 rounded-md text-[13px] bg-surface-3 text-fg-soft hover:text-fg transition-colors cursor-pointer group"
+                        >
+                            Finished airing
                             <X className="h-3 w-3 text-fg-dim group-hover:text-fg" />
                         </button>
                     )}
@@ -1612,7 +1639,7 @@ export function WatchlistTable({ items, readOnly = false, initialThumbnailStyle 
                     <button
                         onClick={() => {
                             setFilterStatuses([]); setFilterCountries([]); setFilterGenres([]); setExcludeGenres([]);
-                            setFilterYear("All"); setFilterAiringOnly(false); setSearch(""); setFilterTheme(""); setFilterScore("");
+                            setFilterYear("All"); setFilterAiringOnly(false); setFilterFinishedOnly(false); setSearch(""); setFilterTheme(""); setFilterScore("");
                             // The URL is fully wiped below, so the sort state must reset too
                             setSortBy("default");
                             window.history.replaceState(null, "", window.location.pathname);

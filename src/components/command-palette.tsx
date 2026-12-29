@@ -483,6 +483,15 @@ export function CommandPalette({ shortcuts = DEFAULT_PALETTE_SHORTCUTS }: { shor
             },
             {
                 kind: "command",
+                key: "list-finished",
+                section: null,
+                label: "Watchlist · Finished airing",
+                icon: CalendarDays,
+                keywords: "show my list filter finished ended complete all episodes out binge",
+                run: () => goTo("/watchlist?finished=1"),
+            },
+            {
+                kind: "command",
                 key: "together",
                 section: null,
                 label: "Worked with…",

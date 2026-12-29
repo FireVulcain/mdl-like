@@ -69,6 +69,24 @@ export function hasFinishedAiring(raw: string | null | undefined, now = new Date
     return end !== null && end < now;
 }
 
+/**
+ * Whether a watchlist row is fully out: every episode of the season, or the film.
+ *
+ * MDL's end date answers first, both ways: it is per season, where TMDB's
+ * status is show-level and stays on "Returning Series" between seasons and long
+ * after a finale. Without one, an ended show is finished, and so is a season
+ * the user has watched to its last episode. A film counts once it is released.
+ */
+export function isSeasonFinished(
+    item: { status: string; progress: number; totalEp: number | null; airingStatus: string | null },
+    aired: string | null | undefined,
+    now = new Date(),
+): boolean {
+    if (airedEndDate(aired)) return hasFinishedAiring(aired, now);
+    if (item.airingStatus && ["Ended", "Canceled", "Released"].includes(item.airingStatus)) return true;
+    return item.status === "Completed" && !!item.totalEp && item.progress >= item.totalEp;
+}
+
 const MDL_MONTH_ONLY = /^([A-Za-z]{3}),?\s+(\d{4})$/;
 
 /**
